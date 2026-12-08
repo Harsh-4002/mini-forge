@@ -11,7 +11,8 @@ Evaluation order (first failing check wins; anything not explicitly allowed is d
   2. rule           a policies.yaml rule exists for the tool (else default deny)
   3. effect         rule effect is allow
   4. arguments      claimed fields are well-formed
-  5. sequence       search before actions, nothing after a terminal action, appeal ordering, no duplicates
+  5. sequence       search before actions, nothing after a terminal action, appeal ordering, no duplicate
+                    side effects; read-only search may be retried with a revised query (exact repeat refused)
   6. grounding      approved + retrieved SOP, category/action/CARC/evidence consistency, readable letter
   7. conditions     every `when` key understood and satisfied (unknown key ⇒ deny)
 """
@@ -36,6 +37,11 @@ DRAFT_APPEAL = "draft_appeal"
 FLAG = "flag_for_human_review"
 TERMINAL_TOOLS = frozenset({ROUTE, FLAG})
 ACTION_TOOLS = frozenset({ROUTE, DRAFT_APPEAL})
+# Read-only tools change nothing outside the run: they may be repeated with *revised* arguments (an exact
+# repeat adds no information and is refused). Bounded by the agent's max_steps / token / cost budgets.
+READ_ONLY_TOOLS = frozenset({SEARCH_SOP})
+# Side-effecting tools write to the outbox / work queues: at most once per distinct action per run.
+SIDE_EFFECT_TOOLS = ACTION_TOOLS | {FLAG}
 APPEAL_ACTION = "appeal_with_records"
 HUMAN_REVIEW_ACTION = "human_review"
 
@@ -55,9 +61,15 @@ class ToolCall:
         return self.args.get(key) if isinstance(self.args, dict) else None
 
     def idempotency_key(self) -> str:
-        """Tool + the claims that define *which* action it is (not free text)."""
-        claims = {k: self.claim(k) for k in ("category", "sop_id", "action")}
-        digest = hashlib.sha256(json.dumps(claims, sort_keys=True, default=str).encode()).hexdigest()[:16]
+        """Side-effecting tools: tool + the claims that define *which* action it is (not free text).
+        Read-only search: tool + the normalised query, so a revised query is a different call."""
+        if self.tool in READ_ONLY_TOOLS:
+            query = self.claim("query")
+            material: dict[str, Any] = {"query": " ".join(query.casefold().split()) if isinstance(query, str)
+                                        else repr(query)}
+        else:
+            material = {k: self.claim(k) for k in ("category", "sop_id", "action")}
+        digest = hashlib.sha256(json.dumps(material, sort_keys=True, default=str).encode()).hexdigest()[:16]
         return f"{self.tool}:{digest}"
 
 
@@ -208,7 +220,7 @@ class PolicyEngine:
         if state.terminal:
             return "after_terminal_action"
         if call.idempotency_key() in state.executed_keys:
-            return "duplicate_action"
+            return "duplicate_search" if call.tool in READ_ONLY_TOOLS else "duplicate_action"
         if call.tool in ACTION_TOOLS and not state.searched:
             return "search_sop_required_first"
         if call.tool == DRAFT_APPEAL and state.drafted:
