@@ -498,7 +498,13 @@ def test_pricing_must_match_provider(make_gateway) -> None:
 
 @pytest.mark.skipif(os.environ.get("MINIFORGE_LIVE_TESTS") != "1", reason="live API test (set MINIFORGE_LIVE_TESTS=1)")
 def test_live_haiku_tool_call(make_gateway, letter_corr) -> None:
-    provider = AnthropicProvider("claude-haiku-5-5")
+    from conftest import REPO_ROOT
+    from miniforge.settings import Settings
+
+    key = Settings(_env_file=REPO_ROOT / ".env").anthropic_api_key  # tests isolate the process environment
+    if key is None or not key.get_secret_value():
+        pytest.skip("no ANTHROPIC_API_KEY in .env")
+    provider = AnthropicProvider("claude-haiku-5-5", api_key=key.get_secret_value())
     gw, _ = make_gateway(provider, pricing=HAIKU)
     budget = gw.new_budget(SPEC)
     result = gw.call(request(), budget, correlation_id=letter_corr)

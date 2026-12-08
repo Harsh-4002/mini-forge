@@ -281,3 +281,14 @@ tokenization and policy; consent revocation last (bonus tier). Deferred: Cedar, 
   Accuracy shortfalls are reported but do not change the exit code.
 - Test hygiene: labels are loaded through redacted containers and pytest uses short tracebacks, so labelled PHI
   can never be printed in test failure output.
+
+### D23 — Live run (Block 8)
+- Verification gate closed: `claude-haiku-5-5` available on the project key; token counting and strict tool
+  calling confirmed with a synthetic prompt only.
+- Two live batches: 12/12 on category, action, human review, action-tool sequence and CARC; 0 policy denials;
+  leak count 0 (23 requests each); total cost $0.0071 per full run; max $0.0011 per letter vs the $0.05 cap.
+  Details: `docs/EVALUATION_RESULTS.md`.
+- No prompt tuning: results gave no failure to fix, and tuning against the 12 labelled letters would overfit the
+  evaluation set (the interview uses an unseen letter).
+- C14 confirmed: Haiku 5.5 costs ~50x below the per-letter cap; budget enforcement remains a guard, not a
+  constraint, for this workload.
