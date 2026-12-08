@@ -15,6 +15,24 @@ export function DocStatusBadge({ status }: { status: string }) {
         <ShieldAlert aria-hidden /> Fail-closed
       </Badge>
     );
+  if (status === "skipped_duplicate")
+    return (
+      <Badge tone="neutral" title="Already completed by an earlier batch with the same agent and model; not acted on again.">
+        <CircleSlash aria-hidden /> Duplicate skipped
+      </Badge>
+    );
+  if (status === "recovered")
+    return (
+      <Badge tone="accent" title="Interrupted in an earlier run; the outcome was rebuilt from its outbox records.">
+        <CheckCircle2 aria-hidden /> Recovered
+      </Badge>
+    );
+  if (status === "not_processed")
+    return (
+      <Badge tone="warning" title="The batch halted because a security control was unavailable; this letter was not read.">
+        <ShieldAlert aria-hidden /> Not processed
+      </Badge>
+    );
   return (
     <Badge tone="critical">
       <AlertOctagon aria-hidden /> {humanize(status)}

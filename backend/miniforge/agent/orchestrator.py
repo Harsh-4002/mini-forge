@@ -11,7 +11,14 @@ Guarantees:
   the human-review flag could not be written, which is itself audited);
 - the model never receives raw PHI (it only gets `model_text` of SAFE letters, via the guarded gateway);
 - nothing executes without an allow decision from the policy engine, including deterministic flags;
-- audit events carry codes, counts and names only — never model free text or values.
+- audit events carry codes, counts and names only — never model free text or values;
+- an `outbox_intent` event is audited *before* every outbox write, so no side effect exists without an
+  audit record; if the audit write is refused, nothing is written;
+- documents are isolated: a failure in one letter ends that letter (human review) and the batch goes on,
+  *unless* a security control (local NER, an audit guard) is unavailable — then the remaining letters are
+  recorded as `not_processed` and nothing more runs (a control is never bypassed to finish a batch);
+- results are persisted after every letter; a ledger makes re-runs idempotent and lets an interrupted
+  letter be recovered from its outbox records instead of acting twice.
 """
 
 from __future__ import annotations
@@ -23,14 +30,20 @@ from pathlib import Path
 from typing import Any
 
 from ..audit import AuditEventType
+import json
+
 from ..correlation import new_correlation_id
+from ..batch_state import Ledger, LedgerEntry, batch_lock, mark_stale_running
 from ..errors import (
+    AuditPHIViolation,
     BudgetExceededError,
     DetokenizationError,
     GatewayError,
     IngestError,
+    NerRuntimeError,
     OutboundBlockedError,
     ProviderError,
+    SecurityControlUnavailable,
 )
 from ..gateway.budget import RunBudget
 from ..gateway.gateway import ResponseRejectedError
@@ -48,7 +61,7 @@ from ..policy.engine import (
     RunState,
     ToolCall,
 )
-from ..results import BatchResult, DocumentResult, write_batch
+from ..results import BatchResult, DocumentResult, write_batch, write_json_atomic
 from ..runtime import Runtime
 from ..sop.library import SOPKind
 from . import prompts
@@ -73,6 +86,23 @@ def _now() -> str:
 
 def _safe_name(name: Any) -> str:
     return name if isinstance(name, str) and _IDENT.match(name) else "<invalid>"
+
+
+def _error_code(exc: BaseException) -> str:
+    """Exception class as a snake_case code (audit-safe machine string; never the message)."""
+    return re.sub(r"(?<!^)(?=[A-Z])", "_", type(exc).__name__).lower()[:64]
+
+
+_NER_HEALTH_PROBE = "Routine health check sentence for the local entity recognizer."
+_OUTBOX_FIELDS = ("tool", "category", "sop_id", "action", "work_queue")
+
+
+class BatchHalted(Exception):
+    """A security control became unavailable while processing a letter. Carries that letter's result."""
+
+    def __init__(self, result: DocumentResult, reason: str):
+        super().__init__(reason)
+        self.result, self.reason = result, reason
 
 
 @dataclass
@@ -100,19 +130,183 @@ class Orchestrator:
         self.rt = runtime
 
     # ------------------------------------------------------------------ batch
-    def run_batch(self, input_dir: Path) -> tuple[BatchResult, Path]:
+    def run_batch(self, input_dir: Path, *, reprocess: bool = False) -> tuple[BatchResult, Path]:
+        """Process every letter. `reprocess=True` ignores the ledger (letters already completed by this agent
+        and model are processed again)."""
         rt = self.rt
         files = sorted(p for p in input_dir.iterdir() if p.suffix == ".txt" and not p.name.startswith("."))
         batch = BatchResult(batch_id=rt.batch_id, agent=rt.agent_name, provider_model=rt.gateway.model,
                             started_at=_now())
-        rt.audit.log(AuditEventType.BATCH_STARTED, correlation_id=rt.batch_id, batch_id=rt.batch_id,
-                     data={"agent": rt.agent_name, "model": rt.gateway.model, "documents": len(files)})
-        for path in files:
-            batch.documents.append(self.process_file(path))
-        batch.finished_at = _now()
-        rt.audit.log(AuditEventType.BATCH_COMPLETED, correlation_id=rt.batch_id, batch_id=rt.batch_id,
-                     data=batch.summary())
-        return batch, write_batch(rt.settings.results_dir, batch)
+        results_dir = rt.settings.results_dir
+        with batch_lock(results_dir):
+            mark_stale_running(results_dir, write_json_atomic)
+            rt.audit.log(AuditEventType.BATCH_STARTED, correlation_id=rt.batch_id, batch_id=rt.batch_id,
+                         data={"agent": rt.agent_name, "model": rt.gateway.model, "documents": len(files)})
+            write_batch(results_dir, batch)
+            ledger = Ledger(results_dir)
+            known = {} if reprocess else ledger.latest()
+            for path in files:
+                if batch.halt_reason is not None:
+                    batch.documents.append(self._not_processed(batch.halt_reason))
+                else:
+                    try:
+                        result = self._process_batch_file(path, ledger, known)
+                    except BatchHalted as halt:
+                        result, batch.halt_reason = halt.result, halt.reason
+                    except SecurityControlUnavailable:
+                        # Raised outside a letter's run (e.g. its first audit event): nothing ran for it.
+                        result = self._not_processed("security_control_unavailable")
+                        result.status, batch.halt_reason = "error", "security_control_unavailable"
+                    batch.documents.append(result)
+                    if batch.halt_reason is None and self._ner_failed(result) and not self._ner_healthy():
+                        batch.halt_reason = "ner_unavailable"
+                    if batch.halt_reason is not None:
+                        self._audit_quietly(AuditEventType.BATCH_HALTED, correlation_id=rt.batch_id,
+                                            batch_id=rt.batch_id, data={"reason": batch.halt_reason,
+                                                                        "after_documents": len(batch.documents)})
+                write_batch(results_dir, batch)
+            batch.finished_at = _now()
+            batch.status = "halted" if batch.halt_reason else "completed"
+            try:
+                rt.audit.log(AuditEventType.BATCH_COMPLETED, correlation_id=rt.batch_id, batch_id=rt.batch_id,
+                             data={**batch.summary(), "status": batch.status})
+            except SecurityControlUnavailable:
+                batch.status, batch.halt_reason = "halted", batch.halt_reason or "audit_guard_unavailable"
+            path = write_batch(results_dir, batch)
+        return batch, path
+
+    def _process_batch_file(self, path: Path, ledger: Ledger, known: dict[tuple[str, str, str], LedgerEntry]
+                            ) -> DocumentResult:
+        rt = self.rt
+        try:
+            raw = ingest_file(path)
+        except IngestError as exc:
+            return self._process(exc)
+        key = (raw.sha256, rt.agent_name, rt.gateway.model)
+        prior = known.get(key)
+        if prior is not None and prior.state == "completed":
+            return self._skipped(raw, prior)
+        if prior is not None and prior.state == "started":
+            recovered = self._recover(raw, prior)
+            if recovered is not None:
+                ledger.completed(*key, prior.correlation_id, rt.batch_id)
+                known[key] = LedgerEntry(*key, prior.correlation_id, rt.batch_id, "completed")
+                return recovered
+        corr = new_correlation_id()
+        ledger.started(*key, corr, rt.batch_id)
+        known[key] = LedgerEntry(*key, corr, rt.batch_id, "started")
+        result = self._process(raw, corr)  # may raise BatchHalted: the ledger keeps "started" for recovery
+        if result.status in ("completed", "fail_closed"):  # a final action was written
+            ledger.completed(*key, corr, rt.batch_id)
+            known[key] = LedgerEntry(*key, corr, rt.batch_id, "completed")
+        return result
+
+    # ------------------------------------------------------------------ durability helpers
+    def _audit_quietly(self, event: AuditEventType, **kwargs: Any) -> bool:
+        """Best-effort audit for bookkeeping after the decision is already made. Never raises."""
+        try:
+            self.rt.audit.log(event, **kwargs)
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _ner_failed(self, result: DocumentResult) -> bool:
+        return self.rt.ner is not None and any(
+            r in ("ner_error", "residual:ner_error") for r in result.phi_reasons)
+
+    def _ner_healthy(self) -> bool:
+        try:
+            self.rt.ner.detect(_NER_HEALTH_PROBE)
+            return True
+        except Exception:  # noqa: BLE001 - any failure means the control is not operational
+            return False
+
+    def _not_processed(self, reason: str) -> DocumentResult:
+        rt = self.rt
+        return DocumentResult(document_id=new_document_id(), correlation_id=new_correlation_id(),
+                              batch_id=rt.batch_id, source_sha256="", status="not_processed",
+                              human_review=True, human_review_reason=reason, model=rt.gateway.model,
+                              started_at=_now(), finished_at=_now())
+
+    def _prior_result(self, correlation_id: str) -> dict[str, Any] | None:
+        for path in self.rt.settings.results_dir.glob("*.json"):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except ValueError:
+                continue
+            for doc in data.get("documents", []) if isinstance(data, dict) else []:
+                if doc.get("correlation_id") == correlation_id and doc.get("status") != "skipped_duplicate":
+                    return doc
+        return None
+
+    def _skipped(self, raw: RawDocument, prior: LedgerEntry) -> DocumentResult:
+        """Already completed by an earlier batch with the same agent and model: no model call, no outbox."""
+        rt = self.rt
+        before = self._prior_result(prior.correlation_id) or {}
+        result = DocumentResult(
+            document_id=raw.document_id, correlation_id=new_correlation_id(), batch_id=rt.batch_id,
+            source_sha256=raw.sha256, status="skipped_duplicate", duplicate_of=prior.correlation_id,
+            category=before.get("category"), action=before.get("action"), sop_id=before.get("sop_id"),
+            human_review=bool(before.get("human_review", True)),
+            human_review_reason=before.get("human_review_reason") if before else "duplicate_prior_result_missing",
+            carc=before.get("carc"), carc_status=before.get("carc_status"), billed_amount=before.get("billed_amount"),
+            phi_status=before.get("phi_status"), model=rt.gateway.model, started_at=_now(), finished_at=_now())
+        rt.audit.log(AuditEventType.DOCUMENT_SKIPPED, correlation_id=result.correlation_id, batch_id=rt.batch_id,
+                     document_id=raw.document_id, data={"duplicate_of": prior.correlation_id,
+                                                        "prior_batch": prior.batch_id})
+        return result
+
+    def _outbox_records(self, correlation_id: str) -> list[tuple[int, dict[str, Any]]]:
+        """(seq, machine fields) of a correlation ID's outbox records. Released values are never read out."""
+        out = []
+        for path in sorted(self.rt.settings.outbox_dir.glob(f"{correlation_id}_*.json")):
+            try:
+                body = json.loads(path.read_text(encoding="utf-8"))
+            except ValueError:
+                continue
+            out.append((int(body.get("seq", 0)), {k: body.get(k) for k in _OUTBOX_FIELDS}))
+        return sorted(out, key=lambda r: r[0])
+
+    def _recover(self, raw: RawDocument, prior: LedgerEntry) -> DocumentResult | None:
+        """A letter that started but never completed (crash, kill, halt). Never acts twice:
+        - a final action (route / flag) is already in the outbox  -> rebuild the outcome from it;
+        - only a draft exists                                    -> flag the letter for human review;
+        - nothing was written                                    -> discard its vault entries; reprocess (None)."""
+        rt, corr = self.rt, prior.correlation_id
+        records = self._outbox_records(corr)
+        if not records:
+            rt.vault.revoke(corr)
+            return None
+        started = _now()
+        terminal = next((r for _, r in reversed(records) if r["tool"] in (ROUTE, FLAG)), None)
+        files = [p.name for p in sorted(rt.settings.outbox_dir.glob(f"{corr}_*.json"))]
+        if terminal is not None:
+            flagged = terminal["tool"] == FLAG
+            result = DocumentResult(
+                document_id=raw.document_id, correlation_id=corr, batch_id=rt.batch_id, source_sha256=raw.sha256,
+                status="recovered", category=terminal["category"], action=terminal["action"],
+                sop_id=terminal["sop_id"], human_review=flagged,
+                human_review_reason="recovered_flag" if flagged else None,
+                executed_tools=[r["tool"] for _, r in records], outbox_files=files, model=rt.gateway.model,
+                started_at=started, finished_at=_now())
+            outcome = "final_action_found"
+        else:
+            doc = ProtectedDocument(document_id=raw.document_id, correlation_id=corr, sha256=raw.sha256,
+                                    status=Status.FAIL_CLOSED, reasons=("interrupted_previous_run",), facts=None)
+            ctx = DocumentContext(correlation_id=corr, billed_amount=None, carc=None, carc_status="absent",
+                                  readable=False, evidence=rt.library.evidence(""))
+            run = _Run(correlation_id=corr, batch_id=rt.batch_id, doc=doc, ctx=ctx,
+                       budget=rt.gateway.new_budget(rt.agent), seq=max(seq for seq, _ in records))
+            run.state.drafted = any(r["tool"] == DRAFT_APPEAL for _, r in records)
+            run.state.searched = True
+            run.executed = [r["tool"] for _, r in records]
+            run.outbox_files = files
+            self._deterministic_flag(run, reason="interrupted_previous_run", category="undetermined")
+            result = self._result(run, "recovered" if run.terminal is not None else "error", started)
+            outcome = "flagged_for_review"
+        rt.audit.log(AuditEventType.DOCUMENT_RECOVERED, correlation_id=corr, batch_id=rt.batch_id,
+                     document_id=raw.document_id, data={"outcome": outcome, "records": len(records)})
+        return result
 
     def process_file(self, path: Path) -> DocumentResult:
         try:
@@ -133,13 +327,24 @@ class Orchestrator:
         rt = self.rt
         batch = BatchResult(batch_id=rt.batch_id, agent=rt.agent_name, provider_model=rt.gateway.model,
                             started_at=_now())
-        rt.audit.log(AuditEventType.BATCH_STARTED, correlation_id=rt.batch_id, batch_id=rt.batch_id,
-                     data={"agent": rt.agent_name, "model": rt.gateway.model, "documents": 1, "source": "upload"})
-        batch.documents.append(self.process_bytes(data, correlation_id))
-        batch.finished_at = _now()
-        rt.audit.log(AuditEventType.BATCH_COMPLETED, correlation_id=rt.batch_id, batch_id=rt.batch_id,
-                     data=batch.summary())
-        return batch, write_batch(rt.settings.results_dir, batch)
+        results_dir = rt.settings.results_dir
+        with batch_lock(results_dir):
+            mark_stale_running(results_dir, write_json_atomic)
+            rt.audit.log(AuditEventType.BATCH_STARTED, correlation_id=rt.batch_id, batch_id=rt.batch_id,
+                         data={"agent": rt.agent_name, "model": rt.gateway.model, "documents": 1, "source": "upload"})
+            write_batch(results_dir, batch)
+            try:
+                result = self.process_bytes(data, correlation_id)
+            except BatchHalted as halt:
+                result, batch.halt_reason = halt.result, halt.reason
+            batch.documents.append(result)
+            batch.finished_at = _now()
+            batch.status = "halted" if batch.halt_reason else "completed"
+            if not self._audit_quietly(AuditEventType.BATCH_COMPLETED, correlation_id=rt.batch_id,
+                                       batch_id=rt.batch_id, data={**batch.summary(), "status": batch.status}):
+                batch.status, batch.halt_reason = "halted", batch.halt_reason or "audit_guard_unavailable"
+            path = write_batch(results_dir, batch)
+        return batch, path
 
     # ------------------------------------------------------------------ one letter
     def _process(self, raw: RawDocument | IngestError, correlation_id: str | None = None) -> DocumentResult:
@@ -191,29 +396,56 @@ class Orchestrator:
                 self._deterministic_flag(run, reason=self._primary_reason(doc.reasons), category=category)
             else:
                 self._agent_loop(run)
-        except Exception as exc:  # noqa: BLE001 - never crash the batch; never log the message
+        except SecurityControlUnavailable:
+            raise self._halted(run, started, "security_control_unavailable") from None
+        except Exception as exc:  # noqa: BLE001 - isolate the letter; never log the message
             status = "error"
-            audit.log(AuditEventType.SECURITY_SIGNAL, correlation_id=corr, batch_id=rt.batch_id,
-                      document_id=doc.document_id, data={"signal": "unexpected_error", "error": type(exc).__name__})
+            self._signal(run, "unexpected_error", exc)
             if run.terminal is None:
                 try:
                     self._deterministic_flag(run, reason="unexpected_error", category="undetermined")
+                except SecurityControlUnavailable:
+                    raise self._halted(run, started, "security_control_unavailable") from None
                 except Exception as inner:  # noqa: BLE001
-                    audit.log(AuditEventType.SECURITY_SIGNAL, correlation_id=corr, batch_id=rt.batch_id,
-                              document_id=doc.document_id,
-                              data={"signal": "flag_failed", "error": type(inner).__name__})
+                    self._signal(run, "flag_failed", inner)
         if run.terminal is None:
             status = "error"
 
         result = self._result(run, status, started)
-        audit.log(AuditEventType.DOCUMENT_COMPLETED, correlation_id=corr, batch_id=rt.batch_id,
-                  document_id=doc.document_id,
-                  data={"status": result.status, "category": result.category, "action": result.action,
-                        "sop_id": result.sop_id, "human_review": result.human_review,
-                        "human_review_reason": result.human_review_reason, "tools": result.executed_tools,
-                        "policy_denials": result.policy_denials, "model_calls": result.model_calls,
-                        "cost_usd": round(result.cost_usd, 8)})
+        if status == "error" and not result.human_review:
+            # The final action ran but a later step failed (e.g. its audit write was refused): no second
+            # action is written, but the letter is surfaced for human review in the results/dashboard.
+            result.human_review, result.human_review_reason = True, "error_after_final_action"
+        try:
+            audit.log(AuditEventType.DOCUMENT_COMPLETED, correlation_id=corr, batch_id=rt.batch_id,
+                      document_id=doc.document_id,
+                      data={"status": result.status, "category": result.category, "action": result.action,
+                            "sop_id": result.sop_id, "human_review": result.human_review,
+                            "human_review_reason": result.human_review_reason, "tools": result.executed_tools,
+                            "policy_denials": result.policy_denials, "model_calls": result.model_calls,
+                            "cost_usd": round(result.cost_usd, 8)})
+        except SecurityControlUnavailable:
+            raise BatchHalted(result, "security_control_unavailable") from None
+        except AuditPHIViolation:
+            result.status, result.human_review = "error", True
+            result.human_review_reason = result.human_review_reason or "audit_write_refused"
         return result
+
+    def _signal(self, run: _Run, signal: str, exc: BaseException) -> None:
+        """Audit a failure signal. A refused write (guard finding) is swallowed; an unavailable guard is not."""
+        try:
+            self.rt.audit.log(AuditEventType.SECURITY_SIGNAL, correlation_id=run.correlation_id,
+                              batch_id=run.batch_id, document_id=run.doc.document_id,
+                              data={"signal": signal, "error": _error_code(exc)})
+        except SecurityControlUnavailable:
+            raise
+        except AuditPHIViolation:
+            pass
+
+    def _halted(self, run: _Run, started: str, reason: str) -> BatchHalted:
+        result = self._result(run, "error", started)
+        result.human_review, result.human_review_reason = True, reason
+        return BatchHalted(result, reason)
 
     @staticmethod
     def _primary_reason(reasons: tuple[str, ...]) -> str:
@@ -344,6 +576,9 @@ class Orchestrator:
             record.update(work_queue=wq[HUMAN_REVIEW_ACTION], action=HUMAN_REVIEW_ACTION,
                           reason=released.render(args.get("reason", "")))
         run.seq += 1
+        # Audited *before* the side effect: if this write is refused, the outbox is never touched.
+        rt.audit.log(AuditEventType.OUTBOX_INTENT, correlation_id=run.correlation_id, batch_id=run.batch_id,
+                     step=step, data={"tool": call.tool, "seq": run.seq, "work_queue": record.get("work_queue")})
         path = rt.outbox.write(correlation_id=run.correlation_id, seq=run.seq, tool=call.tool, record=record)
         run.state.commit(call, decision)
         run.executed.append(call.tool)

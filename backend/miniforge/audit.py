@@ -29,7 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .correlation import is_valid_id
 from .phi.types import TOKEN_PATTERN
-from .errors import AuditIntegrityError, AuditPHIViolation
+from .errors import AuditGuardUnavailable, AuditIntegrityError, AuditPHIViolation
 
 try:  # POSIX advisory locking across processes; threads are covered by a Lock.
     import fcntl
@@ -60,9 +60,13 @@ class AuditEventType(str, Enum):
     POLICY_DECISION = "policy_decision"
     DETOKENIZED = "detokenized"
     TOOL_EXECUTED = "tool_executed"
+    OUTBOX_INTENT = "outbox_intent"      # audited *before* the outbox write: no side effect without a record
     OUTBOX_WRITTEN = "outbox_written"
     SECURITY_SIGNAL = "security_signal"
     DOCUMENT_COMPLETED = "document_completed"
+    DOCUMENT_SKIPPED = "document_skipped"    # already completed by an earlier batch (idempotent re-run)
+    DOCUMENT_RECOVERED = "document_recovered"  # interrupted earlier; outcome rebuilt from the outbox
+    BATCH_HALTED = "batch_halted"            # a security control became unavailable
     REVIEW_ACKNOWLEDGED = "review_acknowledged"
     CONSENT_REVOKED = "consent_revoked"
 
@@ -312,6 +316,8 @@ class AuditLogger:
     ) -> AuditEvent:
         payload = dict(data or {})
         findings = self._scan(document_id, payload)
+        if any(f.endswith("_guard_error") for f in findings):
+            raise AuditGuardUnavailable(findings)  # the control is down: the caller must stop, not retry
         if findings:
             raise AuditPHIViolation(findings)
 

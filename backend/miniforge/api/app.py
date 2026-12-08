@@ -190,6 +190,7 @@ def create_app(settings: Settings | None = None, ner: NerEngine | None | object 
     def list_batches() -> dict[str, Any]:
         return {"batches": [{"batch_id": b["batch_id"], "model": b.get("model"), "agent": b.get("agent"),
                              "started_at": b.get("started_at"), "finished_at": b.get("finished_at"),
+                             "status": b.get("status", "completed"), "halt_reason": b.get("halt_reason"),
                              "summary": b["summary"]} for b in data.all_batches(settings)],
                 "jobs": [{"batch_id": k, **v} for k, v in state.jobs.items()],
                 "roots": list(approved_roots(settings))}
@@ -242,6 +243,7 @@ def create_app(settings: Settings | None = None, ner: NerEngine | None | object 
             raise HTTPException(status_code=404, detail="batch_not_found")
         return {"batch_id": b["batch_id"], "model": b.get("model"), "agent": b.get("agent"),
                 "started_at": b.get("started_at"), "finished_at": b.get("finished_at"), "summary": b["summary"],
+                "status": b.get("status", "completed"), "halt_reason": b.get("halt_reason"),
                 "job": state.jobs.get(b["batch_id"]), "documents": [doc_row(d) for d in b["documents"]]}
 
     @app.get("/api/documents", dependencies=guarded)
@@ -273,7 +275,8 @@ def create_app(settings: Settings | None = None, ner: NerEngine | None | object 
         items = []
         for b in data.all_batches(settings):
             for d in b["documents"]:
-                if d["human_review"]:
+                # A skipped duplicate points at the earlier run's item; listing it again would double the queue.
+                if d["human_review"] and d.get("status") != "skipped_duplicate":
                     items.append({**doc_row(d), "batch_started_at": b.get("started_at"),
                                   "acknowledged": d["correlation_id"] in acked})
         return {"items": items, "open": sum(not i["acknowledged"] for i in items)}

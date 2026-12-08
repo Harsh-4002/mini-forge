@@ -28,6 +28,19 @@ class AuditPHIViolation(MiniForgeError):
         )
 
 
+class SecurityControlUnavailable(MiniForgeError):
+    """A security control (local NER, an audit write guard, the vault) cannot run. Processing must stop
+    for the remaining documents: a control is never bypassed to finish a batch."""
+
+
+class AuditGuardUnavailable(AuditPHIViolation, SecurityControlUnavailable):
+    """An audit write was refused because a guard could not run (not because PHI was found)."""
+
+
+class BatchLockedError(MiniForgeError):
+    """Another batch holds the results lock (one batch at a time per runtime directory)."""
+
+
 class AuditIntegrityError(MiniForgeError):
     """The existing audit log failed hash-chain verification."""
 

@@ -105,6 +105,9 @@ export interface BatchSummary {
   completed: number;
   fail_closed: number;
   errors: number;
+  not_processed?: number;
+  skipped_duplicates?: number;
+  recovered?: number;
   human_review: number;
   policy_denials: number;
   model_calls: number;
@@ -162,7 +165,7 @@ export interface DocumentRow {
   document_id: string;
   correlation_id: string;
   batch_id: string;
-  status: "completed" | "fail_closed" | "error";
+  status: "completed" | "fail_closed" | "error" | "not_processed" | "skipped_duplicate" | "recovered";
   category: string | null;
   action: string | null;
   sop_id: string | null;
