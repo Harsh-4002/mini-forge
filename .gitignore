@@ -1,0 +1,69 @@
+# ---------------------------------------------------------------------------
+# Mini-Forge .gitignore
+# Never commit secrets, the confidential data pack, PHI-bearing runtime data,
+# or local tooling state. See planning/SECURITY.md §8.
+# ---------------------------------------------------------------------------
+
+# --- Secrets ---------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+.claude/settings.local.json
+
+# --- Supplied assessment data pack (confidential; PHI-like test values) ----
+# Reviewers supply these locally (unzip into repo root or set MINIFORGE_DATA_DIR).
+documents/
+sops/
+config/
+labels.json
+README_DATA.md
+*.docx
+*.pdf
+*.zip
+
+# --- Runtime data (vault, outbox, logs, results, uploads) ------------------
+outbox/
+logs/
+data/
+results/
+uploads/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.jsonl
+*.log
+
+# --- Python tooling --------------------------------------------------------
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+dist/
+
+# --- Node / Next.js --------------------------------------------------------
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+npm-debug.log*
+
+# --- OS / editors ----------------------------------------------------------
+.DS_Store
+.idea/
+.vscode/
+*.swp
