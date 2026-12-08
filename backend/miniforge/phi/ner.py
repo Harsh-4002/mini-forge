@@ -113,6 +113,7 @@ class NerEngine:
                     continue
             if phi_type in (PHIType.PERSON, PHIType.LOCATION) and (
                 _only_domain_terms(fragment) or re.fullmatch(r"SOP-\d{1,4}", fragment)
+                or re.fullmatch(r"[a-z0-9]+(?:_[a-z0-9]+)+", fragment)  # snake_case machine identifiers
             ):
                 continue
             if phi_type is PHIType.DATE and not _CALENDAR.search(fragment):

@@ -109,3 +109,7 @@ class ProviderError(GatewayError):
 
 class UnknownModelPricingError(GatewayError):
     """No verified pricing for the configured model: cost cannot be enforced, so calls are refused."""
+
+
+class RuntimeConfigError(MiniForgeError):
+    """The runtime cannot be assembled safely (missing vault key, missing work queue, ...)."""

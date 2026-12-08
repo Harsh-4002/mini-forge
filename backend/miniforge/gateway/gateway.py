@@ -84,11 +84,12 @@ class ModelGateway:
 
     # -- main entry ----------------------------------------------------------------------
     def call(self, request: dict[str, Any], budget: RunBudget, *, correlation_id: str,
-             batch_id: str | None = None, step: int | None = None) -> GatewayResult:
+             batch_id: str | None = None, step: int | None = None,
+             vetted_texts: tuple[str, ...] = ()) -> GatewayResult:
         requested_max = int(request.get("max_tokens", 2048))
         last_error: ProviderError | None = None
         for attempt in range(1, self._max_attempts + 1):
-            self._guard_or_raise(request, correlation_id, batch_id, step)
+            self._guard_or_raise(request, correlation_id, batch_id, step, vetted_texts)
             estimate = self._estimate(request)
             try:
                 max_tokens = budget.preflight(estimate, requested_max)
@@ -113,9 +114,9 @@ class ModelGateway:
         raise last_error or GatewayError("no attempt made")  # pragma: no cover
 
     # -- helpers -------------------------------------------------------------------------
-    def _guard_or_raise(self, request, correlation_id, batch_id, step) -> None:
+    def _guard_or_raise(self, request, correlation_id, batch_id, step, vetted_texts=()) -> None:
         try:
-            self._guard.check(request, correlation_id)
+            self._guard.check(request, correlation_id, vetted_texts)
         except OutboundBlockedError as exc:
             self._audit.log(AuditEventType.OUTBOUND_BLOCKED, correlation_id=correlation_id, batch_id=batch_id,
                             step=step, data={"model": self.model, "findings": exc.finding_types})

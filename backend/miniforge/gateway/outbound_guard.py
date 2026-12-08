@@ -77,7 +77,9 @@ class OutboundGuard:
         words = {w.casefold() for t in texts for w in re.findall(r"[A-Za-z][A-Za-z'’-]+", t)}
         self._vocabulary = self._vocabulary | frozenset(words)
 
-    def check(self, request: dict[str, Any], correlation_id: str) -> None:
+    def check(self, request: dict[str, Any], correlation_id: str, vetted_texts: Iterable[str] = ()) -> None:
+        """`vetted_texts`: this letter's content that already passed the full PHI gate. Exact copies skip the
+        residual scan; NER entities repeated from it are not new information. Vault matching still applies."""
         findings: list[str] = []
         strings = list(iter_content(request))
 
@@ -93,9 +95,12 @@ class OutboundGuard:
                 findings.append(f"{_section(location)}:{finding}")
 
         # 2. Independent residual scan over dynamic content (NER unavailable is itself a finding).
-        dynamic = [(loc, text) for loc, text in strings if text not in self._trusted]
+        vetted = [t for t in vetted_texts if isinstance(t, str) and t]
+        skip = self._trusted | frozenset(vetted)
+        dynamic = [(loc, text) for loc, text in strings if text not in skip]
         content = "\n".join(text for _, text in dynamic)
-        report = scan(content, known_values=letter_values, ner=self._ner, ignore_name_parts=self._vocabulary)
+        report = scan(content, known_values=letter_values, ner=self._ner, ignore_name_parts=self._vocabulary,
+                      vetted_text="\n".join(vetted))
         findings += [f"content:{name}" for name in report.findings]
 
         if findings:

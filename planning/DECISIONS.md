@@ -225,3 +225,28 @@ tokenization and policy; consent revocation last (bonus tier). Deferred: Cedar, 
   metadata only.
 - Mock provider: deterministic, sees only what a model would see, reads the appeal threshold from the SOP text
   it was given; every call it proposes still goes through the policy engine.
+
+### D20 — Orchestrator, tools and outbox (Block 5)
+- The run stops at the first executed final action (route or flag); no extra model call is made after it.
+  Any other ending — budget, guard block, response rejection, provider error, refusal, a second response
+  without a tool call (after one nudge) — becomes a deterministic `flag_for_human_review` citing the general
+  SOP (SOP-199), which is still evaluated by the policy engine and audited. Fail-closed letters never reach
+  the model.
+- Arguments are validated in Python before the policy engine (exact keys, types, enums from the approved SOP
+  library, length caps); schema failures are audited as `policy_decision` with rule `schema`.
+- Tool results returned to the model are fixed strings or exact SOP blocks (trusted static content); PHI is
+  never placed in a tool result. Released values are rendered only into outbox records, only for allowed
+  fields; any other token in free text stays a token.
+- Outbox: one atomically written, owner-only JSON file per executed action
+  (`{correlation_id}_{seq}_{tool}.json`), never overwritten. Results: PHI-free JSON per batch; the
+  tokenized letter is kept only for letters that passed the PHI gate; filenames are not stored (evaluation
+  maps by content hash).
+- Prompt-injection heuristics raise a non-blocking `security_signal` (C10); the letter is still treated
+  as data and routed per SOP.
+- Outbound guard calibration found two further false-positive sources, fixed narrowly: NER ignores
+  snake_case machine identifiers (e.g. `flag_for_human_review` was tagged as a person), and an NER entity
+  whose exact text already occurs in this letter's vetted (fully PHI-gated) text is not new information
+  (e.g. a payer name repeated in the model's search query). Pattern checks and vault-value matching are
+  never relaxed.
+- The vault-backed and NER audit guards are now active for every run; if NER cannot load, the run continues
+  with every letter failing closed (audited as `ner_unavailable`).

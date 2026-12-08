@@ -437,7 +437,7 @@ def test_retryable_error_is_retried_and_charged(make_gateway, letter_corr, monke
     gw, logs = make_gateway(provider)
     checks = []
     original = gw._guard.check
-    monkeypatch.setattr(gw._guard, "check", lambda req, corr: (checks.append(1), original(req, corr)))
+    monkeypatch.setattr(gw._guard, "check", lambda req, corr, vetted=(): (checks.append(1), original(req, corr, vetted)))
     budget = gw.new_budget(SPEC)
     result = gw.call(request(), budget, correlation_id=letter_corr)
     assert result.attempts == 2 and provider.calls == 2
@@ -504,3 +504,18 @@ def test_live_haiku_tool_call(make_gateway, letter_corr) -> None:
     result = gw.call(request(), budget, correlation_id=letter_corr)
     assert result.response.stop_reason in ("tool_use", "end_turn")
     assert 0 < budget.cost_used < SPEC.max_cost_usd_per_run
+
+
+def test_vetted_letter_text_does_not_relax_vault_or_pattern_checks(vault, ner, letter_corr) -> None:
+    guard = OutboundGuard(vault, ner, [SYSTEM, TOOL_DESC])
+    letter_msg = f"<letter>\n{LETTER}\n</letter>"
+    # Repeating words from the vetted letter is fine...
+    repeat_payer = {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_1", "name": "search_sop",
+                                                     "input": {"query": "Plan A precertification was absent"}}]}
+    guard.check(request(repeat_payer), letter_corr, vetted_texts=(letter_msg,))
+    # ...but a new identifier or a vault value in model output is still blocked.
+    for leak in ("call 312-555-0187", "claim RP-5531-02", "Bartholomew Cavendish called"):
+        bad = {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_2", "name": "search_sop",
+                                                  "input": {"query": leak}}]}
+        with pytest.raises(OutboundBlockedError):
+            guard.check(request(bad), letter_corr, vetted_texts=(letter_msg,))

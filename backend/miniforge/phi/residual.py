@@ -99,9 +99,13 @@ def scan(
     known_values: Iterable[tuple[PHIType, str]] = (),
     ner: NerEngine | None,
     ignore_name_parts: frozenset[str] = frozenset(),
+    vetted_text: str = "",
 ) -> ResidualReport:
     """`ignore_name_parts`: lower-cased words that are ordinary vocabulary of trusted content; a name
-    part equal to one of them is not used as a leak signal (full values are always checked)."""
+    part equal to one of them is not used as a leak signal (full values are always checked).
+    `vetted_text`: text that already passed the full PHI gate (the tokenized letter). An NER entity whose
+    exact text occurs in it adds no new information (e.g. a payer name repeated by the model), so it is
+    not counted; pattern checks and known-value checks are unaffected."""
     """Return residual findings. `ner=None` is itself a finding (fail closed)."""
     findings: Counter[str] = Counter()
     text = _TOKEN.sub(_PLACEHOLDER, tokenized)
@@ -133,6 +137,7 @@ def scan(
         elif re.fullmatch(r"#?\d{5,}", w):
             findings["long_number"] += 1
 
+    vetted_folded = _TOKEN.sub(_PLACEHOLDER, vetted_text).casefold()
     if ner is None:
         findings["ner_unavailable"] += 1
     else:
@@ -140,6 +145,8 @@ def scan(
             for span in ner.detect(text):
                 fragment = text[span.start:span.end]
                 if _PLACEHOLDER in fragment:
+                    continue
+                if vetted_folded and fragment.casefold() in vetted_folded:
                     continue
                 findings[f"ner_{span.type.value.lower()}"] += 1
         except NerRuntimeError:
