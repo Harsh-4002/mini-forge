@@ -12,7 +12,7 @@ from conftest import leak_count
 from miniforge.correlation import new_correlation_id
 from miniforge.phi.ingest import ingest_bytes
 from miniforge.phi.protector import ModelAccessDenied, Status
-from miniforge.phi.types import TOKEN_PATTERN
+from miniforge.phi.types import TOKEN_PATTERN, strip_token_nonces
 
 
 def run(protector, text: str):
@@ -29,7 +29,7 @@ def assert_invariant(doc, planted: list[str]) -> None:
 
 
 def tokens(doc) -> list[str]:
-    return re.findall(TOKEN_PATTERN, doc.review_text)
+    return re.findall(TOKEN_PATTERN, strip_token_nonces(doc.review_text))
 
 
 FOOTER = "\nIf you have questions, contact Provider Services at the number on your remittance advice.\n"
@@ -218,6 +218,6 @@ def test_explicit_unreadable_marker_fails_closed(protector) -> None:
 def test_cue_word_names_never_swallow_the_next_line(protector) -> None:
     letter = "Plan L\n\nPatient: Corwin Ashdown\nDate of birth: 1970-01-15\n\nWe wrote to Corwin Ashdown.\n" + FOOTER
     doc = run(protector, letter)
-    assert "Date of birth: [[DOB_1]]" in doc.review_text
+    assert "Date of birth: [[DOB_1]]" in strip_token_nonces(doc.review_text)
     assert tokens(doc).count("[[PATIENT_NAME_1]]") == 2
     assert_invariant(doc, ["Corwin Ashdown", "Ashdown", "1970-01-15"])

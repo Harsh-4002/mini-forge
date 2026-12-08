@@ -5,7 +5,8 @@
 2. Every detected value is propagated: all other occurrences of the same value (case- and
    separator-insensitive), every rendering of the same calendar date, and every name part
    (>= 3 letters, whole word) are tokenized too.
-3. Each distinct value gets one token per document; repeats reuse it.
+3. Each distinct value gets one token per document; repeats reuse it. Tokens carry a per-document
+   random nonce, so they cannot be predicted or imitated from inside a letter.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from datetime import date
 
 from .patterns import DATE_PATTERNS
 from .vocab import DOMAIN_TERMS
-from .types import DATE_TYPES, NAME_TYPES, PRIORITY, Layer, PHIType, Span, make_token
+from .types import DATE_TYPES, NAME_TYPES, PRIORITY, Layer, PHIType, Span, make_token, new_token_nonce
 
 _SEP = r"[\s\-_./,'’#]*"
 _NAME_PART_STOPWORDS = frozenset(
@@ -119,7 +120,9 @@ class TokenAssignment:
         return f"TokenAssignment(tokens={len(self.entries)}, counts={self.counts})"
 
 
-def assign_tokens(text: str, spans: list[Span]) -> TokenAssignment:
+def assign_tokens(text: str, spans: list[Span], nonce: str | None = None) -> TokenAssignment:
+    """One token per distinct value. All tokens of a document share one random nonce."""
+    nonce = nonce or new_token_nonce()
     by_key: dict[tuple[str, str], str] = {}
     entries: dict[str, tuple[PHIType, str]] = {}
     counters: dict[PHIType, int] = {}
@@ -133,7 +136,7 @@ def assign_tokens(text: str, spans: list[Span]) -> TokenAssignment:
         token = by_key.get(key)
         if token is None:
             counters[span.type] = counters.get(span.type, 0) + 1
-            token = make_token(span.type, counters[span.type])
+            token = make_token(span.type, counters[span.type], nonce)
             by_key[key] = token
             entries[token] = (span.type, value)
         counts[span.type.value] = counts.get(span.type.value, 0) + 1

@@ -101,8 +101,8 @@ def test_token_assignment_is_consistent_and_typed() -> None:
     text = "AB-1 x ab 1 y AB-2"
     spans = [Span(0, 4, PHIType.ID, Layer.PATTERN), Span(7, 11, PHIType.ID, Layer.PATTERN),
              Span(14, 18, PHIType.ID, Layer.PATTERN)]
-    result = assign_tokens(text, spans)
-    assert result.tokenized_text == "[[ID_1]] x [[ID_1]] y [[ID_2]]"
+    result = assign_tokens(text, spans, nonce="0a1b2c3d")
+    assert result.tokenized_text == "[[ID_1_0a1b2c3d]] x [[ID_1_0a1b2c3d]] y [[ID_2_0a1b2c3d]]"
     assert "AB-1" not in repr(result)
 
 

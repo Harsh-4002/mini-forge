@@ -5,6 +5,8 @@ Spans hold offsets and types only, never the matched text, so they are safe to p
 
 from __future__ import annotations
 
+import re
+import secrets
 from dataclasses import dataclass
 from enum import Enum
 
@@ -83,8 +85,24 @@ class Span:
         return self.start < other.end and other.start < self.end
 
 
-TOKEN_PATTERN = r"\[\[[A-Z_]+_\d+\]\]"
+# System tokens: `[[TYPE_N_nonce]]`, where `nonce` is 8 random hex characters drawn once per document
+# (secrets.token_hex). A letter author cannot predict another document's tokens, and token-shaped text
+# in a letter is removed at ingest, so text inside a letter can never name a real token. The legacy
+# form without a nonce is still *recognised* (old results, docs) but never issued.
+TOKEN_NONCE_HEX = 8
+TOKEN_PATTERN = r"\[\[[A-Z_]+_\d+(?:_[0-9a-f]{8})?\]\]"
 
 
-def make_token(phi_type: PHIType, n: int) -> str:
-    return f"[[{phi_type.value}_{n}]]"
+def new_token_nonce() -> str:
+    return secrets.token_hex(TOKEN_NONCE_HEX // 2)
+
+
+def make_token(phi_type: PHIType, n: int, nonce: str) -> str:
+    if not re.fullmatch(rf"[0-9a-f]{{{TOKEN_NONCE_HEX}}}", nonce):
+        raise ValueError("token nonce must be lowercase hex")
+    return f"[[{phi_type.value}_{n}_{nonce}]]"
+
+
+def strip_token_nonces(text: str) -> str:
+    """`[[TYPE_N_nonce]]` -> `[[TYPE_N]]`, for display and for tests comparing token structure."""
+    return re.sub(r"(\[\[[A-Z_]+_\d+)_[0-9a-f]{8}\]\]", r"\1]]", text)

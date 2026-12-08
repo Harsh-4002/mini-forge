@@ -2,11 +2,13 @@ import { Lock } from "lucide-react";
 import { Fragment } from "react";
 import { cn } from "@/lib/utils";
 
-const TOKEN = /(\[\[[A-Z_]+_\d+\]\])/g;
+// System tokens are [[TYPE_N_nonce]] (8 hex chars, random per document); legacy [[TYPE_N]] is still shown.
+const TOKEN = /(\[\[[A-Z_]+_\d+(?:_[0-9a-f]{8})?\]\])/g;
 
 /** A PHI token rendered as a chip. The value behind it is never available to the UI. */
 export function TokenChip({ token, className }: { token: string; className?: string }) {
-  const label = token.replace(/^\[\[|\]\]$/g, "");
+  // The nonce only makes tokens unguessable; the chip shows the readable part.
+  const label = token.replace(/^\[\[|\]\]$/g, "").replace(/_[0-9a-f]{8}$/, "");
   return (
     <span
       title="Tokenized identifier. The real value stays in the encrypted vault and is released only to policy-approved tools."

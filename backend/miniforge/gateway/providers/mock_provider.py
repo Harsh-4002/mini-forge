@@ -16,6 +16,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from ..pricing import Usage
+from ...phi.types import TOKEN_PATTERN
 from .base import ProviderResponse
 
 MOCK_MODEL = "mock-triage-v1"
@@ -24,7 +25,7 @@ _LETTER = re.compile(r"<letter>\n?(?P<body>.*?)\n?</letter>", re.S)
 _AMOUNT = re.compile(r"(?im)^\s*billed\s+amount\s*:\s*\$?\s*(?P<v>[\d,]+(?:\.\d{1,2})?)\s*$")
 _THRESHOLD = re.compile(r"(?i)above\s+\$(?P<v>[\d,]+)")
 _LABEL_LINE = re.compile(r"(?m)^[ \t]*[A-Za-z][A-Za-z '#./()-]{0,40}:[^\n]*$")
-_TOKEN = re.compile(r"\[\[[A-Z_]+_\d+\]\]")
+_TOKEN = re.compile(TOKEN_PATTERN)
 
 
 def _estimate_tokens(obj: Any) -> int:

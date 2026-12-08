@@ -13,7 +13,7 @@ from conftest import RedactedDict, RedactedList, load_labels, leak_count
 from miniforge.correlation import new_correlation_id
 from miniforge.phi.ingest import ingest_file
 from miniforge.phi.protector import ModelAccessDenied, Status
-from miniforge.phi.types import TOKEN_PATTERN
+from miniforge.phi.types import TOKEN_PATTERN, strip_token_nonces
 
 DOC_IDS = [f"DOC-{i:03d}" for i in range(1, 13)]
 
@@ -68,7 +68,7 @@ def test_inline_prose_phi_uses_same_tokens_as_header(protector, datapack_dir) ->
     import re
 
     doc = _protect(protector, datapack_dir, "DOC-012")
-    tokens = re.findall(TOKEN_PATTERN, doc.review_text)
+    tokens = re.findall(TOKEN_PATTERN, strip_token_nonces(doc.review_text))
     assert tokens.count("[[PATIENT_NAME_1]]") == 2
     assert tokens.count("[[DOB_1]]") == 2
     assert "[[PATIENT_NAME_2]]" not in tokens and "[[DOB_2]]" not in tokens
@@ -80,7 +80,7 @@ def test_unreadable_letter_fails_closed(protector, datapack_dir) -> None:
     assert "unreadable" in doc.reasons
     assert doc.facts.billed_amount is None and doc.facts.billed_amount_status == "unparseable"
     # Header identifiers are still tokenized so a human-review action can reference them.
-    assert "[[CLAIM_NUMBER_1]]" in doc.review_text
+    assert "[[CLAIM_NUMBER_1]]" in strip_token_nonces(doc.review_text)
 
 
 def test_denial_reason_and_injection_text_kept_as_data(protector, datapack_dir) -> None:

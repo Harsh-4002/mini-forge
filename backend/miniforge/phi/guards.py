@@ -8,28 +8,39 @@ refused rather than silently allowed.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 
 from ..audit import KnownValueGuard, PatternGuard, SensitiveValueGuard
 from ..errors import NerRuntimeError, VaultError
+from .known_values import distinctive, public_vocabulary
 from .ner import NerEngine
 from .patterns import detect_patterns
+from .types import TOKEN_PATTERN
 from .vault import TokenVault
 from .vocab import DOMAIN_TERMS
 
 # Identifier-style strings in audit data (enum values, tool names, tokens, hashes) are not prose;
 # NER on them only produces noise.
-_MACHINE_STRING = re.compile(r"^[a-z0-9_:.\-]+$|^\[\[[A-Z_]+_\d+\]\]$|^[A-Z]{2,5}-\d{1,6}$")
+_MACHINE_STRING = re.compile(rf"^[a-z0-9_:.\-]+$|^{TOKEN_PATTERN}$|^[A-Z]{{2,5}}-\d{{1,6}}$")
 
 
 class VaultValueGuard:
-    """Refuses any text containing a value stored in the vault (any document)."""
+    """Refuses any text containing a *distinctive* value stored in the vault (any document).
 
-    def __init__(self, vault: TokenVault):
+    Values made only of public vocabulary or token-syntax residue are skipped (see
+    `known_values`), so a hostile letter cannot poison the audit log for later documents.
+    """
+
+    def __init__(self, vault: TokenVault, vocabulary: frozenset[str] | None = None):
         self._vault = vault
+        self._vocabulary = vocabulary if vocabulary is not None else public_vocabulary()
+
+    def extend_vocabulary(self, texts: Iterable[str]) -> None:
+        self._vocabulary = self._vocabulary | public_vocabulary(texts)
 
     def findings(self, text: str) -> list[str]:
         try:
-            values = list(self._vault.iter_all_values())
+            values = distinctive(self._vault.iter_all_values(), self._vocabulary)
         except VaultError:
             return ["vault_guard_error"]
         return KnownValueGuard(lambda: values).findings(text)

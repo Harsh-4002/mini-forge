@@ -28,6 +28,7 @@ from ..errors import TokenCollisionError, TokenNotFoundError, VaultDecryptionErr
 from .types import TOKEN_PATTERN, PHIType
 
 _TOKEN = re.compile(rf"^{TOKEN_PATTERN}$")
+_ANY_TOKEN = re.compile(TOKEN_PATTERN)
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS tokens (
@@ -100,6 +101,9 @@ class TokenVault:
     # -- API -------------------------------------------------------------------------
     def store(self, correlation_id: str, token: str, phi_type: PHIType, value: str) -> None:
         self._check(correlation_id, token)
+        if not isinstance(value, str) or not value.strip() or _ANY_TOKEN.search(value) or "[[" in value or "]]" in value:
+            # Token syntax inside a value would let a stored value impersonate or collide with tokens.
+            raise ValueError("vault values must be non-empty and contain no token syntax")
         with self._lock:
             row = self._conn.execute(
                 "SELECT ciphertext FROM tokens WHERE correlation_id=? AND token=?", (correlation_id, token)

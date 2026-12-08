@@ -35,6 +35,7 @@ from ..errors import (
     NerUnavailableError,
 )
 from ..phi.guards import NerGuard, VaultValueGuard
+from ..phi.known_values import public_vocabulary
 from ..phi.ingest import MAX_DOCUMENT_BYTES, ingest_bytes
 from ..phi.ner import NerEngine
 from ..phi.vault import TokenVault
@@ -77,7 +78,10 @@ def create_app(settings: Settings | None = None, ner: NerEngine | None | object 
             ner = None if settings.ner == "off" else NerEngine()
         except NerUnavailableError:
             ner = None
-    guards = [PatternGuard(), VaultValueGuard(vault)] + ([NerGuard(ner)] if ner is not None else [])
+    from ..runtime import public_texts
+
+    vocabulary = public_vocabulary(public_texts(settings))
+    guards = [PatternGuard(), VaultValueGuard(vault, vocabulary)] + ([NerGuard(ner)] if ner is not None else [])
     audit = AuditLogger(settings.audit_log_path, guards=guards)
     state = _State(settings, ner, vault, audit, SOPLibrary.load(settings.sops_dir), new_batch_id())
 
@@ -87,7 +91,8 @@ def create_app(settings: Settings | None = None, ner: NerEngine | None | object 
                   telemetry={"tracing": False, "metrics": False, "logs": False, "operation_spans": False,
                              "auto_configure": False})
     app.state.mf = state
-    app.add_middleware(PHIResponseGuard, vault=vault, audit=audit, batch_id_for_audit=state.service_id)
+    app.add_middleware(PHIResponseGuard, vault=vault, audit=audit, batch_id_for_audit=state.service_id,
+                       vocabulary=vocabulary)
     app.add_middleware(CORSMiddleware, allow_origins=DASHBOARD_ORIGINS, allow_methods=["GET", "POST"],
                        allow_headers=["Authorization", "Content-Type"])
 

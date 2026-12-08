@@ -1,6 +1,6 @@
 """PHI protection pipeline for one letter.
 
-    raw letter ─► neutralise token look-alikes ─► facts (amount, CARC) from raw
+    raw letter ─► remove token look-alikes (untrusted) ─► facts (amount, CARC) from raw
                ─► L1 labels + L2 patterns + L3 NER ─► L4 merge/propagate ─► typed tokens
                ─► vault (encrypted, per correlation ID) ─► independent residual scan
                ─► readability / identity checks ─► SAFE or FAIL_CLOSED
@@ -17,6 +17,7 @@ from enum import Enum
 
 from ..errors import IngestError, NerRuntimeError
 from .ingest import RawDocument
+from .known_values import LOOKALIKE_MARKER
 from .labels import detect_labels
 from .ner import NerEngine
 from .parser import DocumentFacts, extract_facts
@@ -26,9 +27,28 @@ from .tokenizer import assign_tokens, propagate, resolve_overlaps
 from .types import NAME_TYPES, PHIType
 from .vault import TokenVault
 
-# Raw text that imitates our token syntax is neutralised so it can never be confused with a
-# real token (and never resolve to a vault value).
-_TOKEN_LOOKALIKE = re.compile(r"\[\[|\]\]")
+# Letter text imitating the token syntax is untrusted. Every look-alike — ASCII or Unicode double
+# brackets with or without spaces, and bare system token names such as PATIENT_NAME_1 — is replaced
+# with an inert public marker *before detection*, so it can never be confused with a real token, can
+# never resolve to a vault value, and never becomes a vault value itself (no cross-document poisoning).
+_OPEN = "[\\[\uFF3B\u27E6\u301A]"     # [ ［ ⟦ 〚
+_CLOSE = "[\\]\uFF3D\u27E7\u301B]"
+_LOOKALIKE_TOKEN = re.compile(rf"{_OPEN}[ \t]*{_OPEN}[^\n\[\]\uFF3B\uFF3D]{{0,80}}?{_CLOSE}[ \t]*{_CLOSE}")
+_DOUBLE_OPEN = re.compile(rf"{_OPEN}[ \t]*{_OPEN}|[\u27E6\u301A]")
+_DOUBLE_CLOSE = re.compile(rf"{_CLOSE}[ \t]*{_CLOSE}|[\u27E7\u301B]")
+_BARE_TOKEN_NAME = re.compile(
+    r"(?<![A-Za-z0-9])(?:" + "|".join(sorted((t.value for t in PHIType), key=len, reverse=True))
+    + r")_\d+(?:_[0-9a-f]{8})?(?![A-Za-z0-9])"
+)
+
+
+def neutralise_token_lookalikes(text: str) -> tuple[str, bool]:
+    """Return (text without token look-alikes, whether any were found)."""
+    out = _LOOKALIKE_TOKEN.sub(LOOKALIKE_MARKER, text)
+    out = _DOUBLE_OPEN.sub("(", out)
+    out = _DOUBLE_CLOSE.sub(")", out)
+    out = _BARE_TOKEN_NAME.sub(LOOKALIKE_MARKER, out)
+    return out, out != text
 
 
 class Status(str, Enum):
@@ -74,8 +94,8 @@ class PHIProtector:
 
     def protect(self, raw: RawDocument, correlation_id: str) -> ProtectedDocument:
         reasons: list[str] = []
-        text = _TOKEN_LOOKALIKE.sub(lambda m: "[ [" if m.group(0) == "[[" else "] ]", raw.text)
-        if text != raw.text:
+        text, lookalike = neutralise_token_lookalikes(raw.text)
+        if lookalike:
             # Input imitating our token syntax is suspicious (possible attempt to trigger
             # de-tokenization): neutralise it and fail closed for human review.
             reasons.append("token_lookalike")
@@ -90,6 +110,8 @@ class PHIProtector:
                 reasons.append("ner_error")
 
         merged = propagate(text, resolve_overlaps(spans))
+        # The look-alike marker is public text: never tokenize it as if it were an identity.
+        merged = [s for s in merged if any(ch.isalnum() for ch in text[s.start:s.end].replace(LOOKALIKE_MARKER, ""))]
         assignment = assign_tokens(text, merged)
         for token, (phi_type, value) in assignment.entries.items():
             self._vault.store(correlation_id, token, phi_type, value)

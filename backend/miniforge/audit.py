@@ -28,6 +28,7 @@ from typing import Any, Protocol
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .correlation import is_valid_id
+from .phi.types import TOKEN_PATTERN
 from .errors import AuditIntegrityError, AuditPHIViolation
 
 try:  # POSIX advisory locking across processes; threads are covered by a Lock.
@@ -119,6 +120,9 @@ def normalise(value: str) -> str:
     return re.sub(r"[\s\-_./,]", "", value.casefold())
 
 
+_SYSTEM_TOKEN = re.compile(TOKEN_PATTERN)
+
+
 class KnownValueGuard:
     """Refuses text containing any known sensitive value (exact or normalised).
 
@@ -131,6 +135,7 @@ class KnownValueGuard:
         self._values = values
 
     def findings(self, text: str) -> list[str]:
+        text = _SYSTEM_TOKEN.sub(" | ", text)  # tokens are never sensitive; no value may match one
         folded = text.casefold()
         normalised_text = normalise(text)
         for value in self._values():

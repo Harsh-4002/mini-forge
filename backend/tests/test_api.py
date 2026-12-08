@@ -10,6 +10,7 @@ from pydantic import SecretStr
 from conftest import RedactedList, leak_count, load_labels
 from miniforge.api.app import create_app
 from miniforge.correlation import new_correlation_id
+from miniforge.phi.types import strip_token_nonces
 from miniforge.settings import Settings
 
 
@@ -82,9 +83,10 @@ def test_document_detail_redacts_outbox_and_includes_timeline(client, ran, value
     detail = client.get(f"/api/documents/{route_doc['correlation_id']}")
     body = detail.json()
     (record,) = body["outbox"]
-    assert record["fields"] == {"claim_number": "[[CLAIM_NUMBER_1]]", "date_of_service": "[[DOS_1]]"}
+    assert {k: strip_token_nonces(v) for k, v in record["fields"].items()} == \
+        {"claim_number": "[[CLAIM_NUMBER_1]]", "date_of_service": "[[DOS_1]]"}
     assert record["work_queue"] == "Authorization"
-    assert "[[PATIENT_NAME_1]]" in body["tokenized_letter"]
+    assert "[[PATIENT_NAME_1]]" in strip_token_nonces(body["tokenized_letter"])
     assert {"document_loaded", "policy_decision", "outbox_written", "document_completed"} <= \
         {e["event"] for e in body["timeline"]}
     assert body["model_calls"] and all("request" not in c and "content" not in c for c in body["model_calls"])
@@ -96,7 +98,8 @@ def test_appeal_draft_letter_is_redacted(client, ran, values) -> None:
     appeal = next(d for d in docs if "draft_appeal" in d["executed_tools"])
     detail = client.get(f"/api/documents/{appeal['correlation_id']}")
     draft = next(r for r in detail.json()["outbox"] if r["tool"] == "draft_appeal")
-    assert "[[PATIENT_NAME_1]]" in draft["letter"] and "[[MEMBER_ID_1]]" in draft["letter"]
+    letter = strip_token_nonces(draft["letter"])
+    assert "[[PATIENT_NAME_1]]" in letter and "[[MEMBER_ID_1]]" in letter
     assert leaks(detail, values) == 0
 
 

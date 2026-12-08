@@ -5,8 +5,9 @@ SOP text in tool results, every message in the history, model-generated tool arg
 back, and tool results — not just the letter.
 
 Checks, on every call (retries included):
-1. **Every** string is matched against **every** vault value (this letter and all others),
-   exact and case/separator-normalised.
+1. **Every** string is matched against every value of this letter and every *distinctive* value of
+   all other letters (see `phi.known_values`), exact and case/separator-normalised; system tokens
+   are removed first and never match.
 2. All *dynamic* content (letter text, model output echoed in history, dynamic tool results) goes
    through the independent residual scanner (patterns + local NER + this letter's known values).
 
@@ -28,6 +29,7 @@ from typing import Any
 
 from ..audit import KnownValueGuard, PatternGuard
 from ..errors import GatewayError, OutboundBlockedError, VaultError
+from ..phi.known_values import distinctive, public_vocabulary
 from ..phi.ner import NerEngine
 from ..phi.residual import scan
 from ..phi.vault import TokenVault
@@ -65,6 +67,7 @@ class OutboundGuard:
         self._ner = ner
         self._trusted: frozenset[str] = frozenset()
         self._vocabulary: frozenset[str] = frozenset()
+        self._public: frozenset[str] = public_vocabulary()
         self.register_trusted(trusted_texts)
 
     def register_trusted(self, texts: Iterable[str]) -> None:
@@ -76,6 +79,7 @@ class OutboundGuard:
         self._trusted = self._trusted | frozenset(texts)
         words = {w.casefold() for t in texts for w in re.findall(r"[A-Za-z][A-Za-z'’-]+", t)}
         self._vocabulary = self._vocabulary | frozenset(words)
+        self._public = public_vocabulary(self._vocabulary)
 
     def check(self, request: dict[str, Any], correlation_id: str, vetted_texts: Iterable[str] = ()) -> None:
         """`vetted_texts`: this letter's content that already passed the full PHI gate. Exact copies skip the
@@ -83,10 +87,14 @@ class OutboundGuard:
         findings: list[str] = []
         strings = list(iter_content(request))
 
-        # 1. Global vault-value match on every string, trusted or not.
+        # 1. Vault-value match on every string, trusted or not (system tokens never match):
+        #    - this letter's values, all of them (strict: they are this letter's PHI);
+        #    - every other letter's *distinctive* values (cross-document leaks), skipping values made
+        #      only of public vocabulary or token residue, which a hostile letter could plant to
+        #      block every later document.
         try:
-            values = list(self._vault.iter_all_values())
             letter_values = [(t, v) for _, t, v in self._vault.entries(correlation_id)]
+            values = [v for _, v in letter_values] + distinctive(self._vault.iter_all_values(), self._public)
         except VaultError:
             raise OutboundBlockedError(["vault_unavailable"]) from None
         known = KnownValueGuard(lambda: values)

@@ -27,6 +27,7 @@ from .gateway.providers.base import Provider
 from .models.config import AgentSpec, PolicyConfig
 from .outbox import Outbox
 from .phi.guards import NerGuard, VaultValueGuard
+from .phi.known_values import public_vocabulary
 from .phi.ner import NerEngine
 from .phi.protector import PHIProtector
 from .phi.vault import TokenVault
@@ -58,6 +59,15 @@ class Runtime:
         self.vault.close()
 
 
+def public_texts(settings: Settings) -> list[str]:
+    """Public, non-patient text of this deployment (SOP files, agent/policy config, prompts). Its words
+    never identify a patient, so vault values made only of them are not matched across documents."""
+    paths = [settings.agents_config_path, settings.policies_config_path,
+             *sorted(p for p in settings.sops_dir.glob("*") if p.is_file())]
+    texts = [p.read_text(encoding="utf-8", errors="replace") for p in paths if p.is_file()]
+    return texts + [prompts.SYSTEM_PROMPT, prompts.NUDGE, prompts.NO_SOP_MATCH, prompts.NOT_EXECUTED_AFTER_FINAL]
+
+
 def build_runtime(settings: Settings, *, batch_id: str, agent_name: str = "denial_triage",
                   ner: NerEngine | None | object = _NOT_LOADED, provider: Provider | None = None) -> Runtime:
     vault = TokenVault(settings.vault_path, settings.vault_key)
@@ -72,7 +82,8 @@ def build_runtime(settings: Settings, *, batch_id: str, agent_name: str = "denia
             except NerUnavailableError:
                 ner, ner_error = None, True
 
-    guards = [PatternGuard(), VaultValueGuard(vault)] + ([NerGuard(ner)] if ner is not None else [])
+    vocabulary = public_vocabulary(public_texts(settings))
+    guards = [PatternGuard(), VaultValueGuard(vault, vocabulary)] + ([NerGuard(ner)] if ner is not None else [])
     audit = AuditLogger(settings.audit_log_path, guards=guards)
     if ner is None:
         audit.log(AuditEventType.SECURITY_SIGNAL, correlation_id=batch_id, batch_id=batch_id,
