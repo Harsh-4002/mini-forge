@@ -63,7 +63,7 @@ Take_Home_Project_Mini_Forge 1.docx   Take_Home_Project_Mini_Forge 1.docx.pdf   
 2. Supplied files unchanged: `cmp` each zip entry against the extracted file.
 3. `backend/.venv/bin/python scripts/check_sensitive.py` (staged mode) reports 0 findings: no labels.json
    PHI values, no secret patterns, no data pack / env / db / logs / outbox / results paths staged.
-4. Descriptive commit message with the required attribution trailer.
+4. Descriptive commit message.
 
 ## Engineering conventions
 - Python 3.13 venv at `backend/.venv`; FastAPI, Pydantic v2 (strict models, `extra="forbid"` for configs),

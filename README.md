@@ -386,7 +386,7 @@ Every non-obvious choice is recorded with its evidence in [planning/DECISIONS.md
 
 | Tool | Used for |
 |---|---|
-| **Claude Code** (Claude Opus 5.5) | Discovery of the data pack, planning documents, architecture, all backend and frontend code, tests, live-run evaluation, rendering checks of the dashboard, and this README. Work was done in reviewed blocks, one commit per block. Afterwards, a separate Claude Code session ran an independent audit against the brief, then fixed the issues it found in phases. That session added regression tests, did a real-browser CSRF test, and ran a budget-capped live evaluation ($0.025 of a $0.10 cap). |
+| **Claude Code** (Claude Opus 5.5) | Discovery of the data pack, planning documents, architecture, all backend and frontend code, tests, live-run evaluation, rendering checks of the dashboard, and this README. Work proceeded in reviewed blocks, with one commit per block. Afterwards, a separate Claude Code session ran an independent audit against the brief, then fixed the issues it found in phases. That session added regression tests, did a real-browser CSRF test, and ran a budget-capped live evaluation ($0.025 of a $0.10 cap). |
 | **ChatGPT** | Background reading to understand the healthcare revenue-cycle domain (payer denials and how denial work is organised). |
 
 **Key prompts** (paraphrased)
