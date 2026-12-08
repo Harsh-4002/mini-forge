@@ -329,7 +329,7 @@ backend/tests/   690 tests (PHI layers, token isolation, synthetic unseen letter
 frontend/        Next.js 16 · TypeScript · Tailwind 4 · shadcn/ui · Recharts
 scripts/         check_sensitive.py (pre-commit PHI/secret scan) · verify_model.py
 planning/        PRD · ARCHITECTURE · SECURITY · IMPLEMENTATION_PLAN · TEST_PLAN · UI_UX_SPEC · DECISIONS
-docs/            EVALUATION_RESULTS · RECORDING_SCRIPT
+docs/            EVALUATION_RESULTS
 ```
 
 ---
