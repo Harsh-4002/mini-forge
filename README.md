@@ -297,7 +297,17 @@ Human review queue · SOP library · Policy & audit trail · Evaluation & securi
   stored.
 - **Paid runs are CLI-only by default:** the API refuses `provider=anthropic` unless `MINIFORGE_API_ALLOW_LIVE=true`,
   and the dashboard greys the option out.
-- Verified by rendering every screen at desktop width; a rendered-DOM scan of 56 views found 0 labelled PHI values.
+- **Verified on 2026-12-09 in real Chrome against the running servers (desktop width).** A walkthrough drove
+  every screen with live API data:
+  - a mock batch on `documents` (12 letters, 0 errors, $0);
+  - one letter uploaded, with its correlation ID returned;
+  - the document drawer, which shows token chips only;
+  - one review item acknowledged;
+  - the SOP, policy and audit (chain verified), evaluation and usage screens.
+
+  There were 0 console errors and 0 failed API requests. The only error was a 404 for `favicon.ico`, because the
+  app ships no favicon. A scan of the rendered text of all 11 captured views found 0 labelled PHI values.
+  Narrow (mobile) widths were not re-verified.
 
 ---
 
