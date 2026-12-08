@@ -1,7 +1,7 @@
 """Model pricing (USD per million tokens), verified against the live pricing page.
 
 Source:   https://platform.claude.com/docs/en/about-claude/pricing
-Verified: 2026-12-08 (Block 4 verification gate)
+Verified: 2026-12-08 (Block 4 verification gate); re-verified unchanged 2026-12-09 (before the remediation live run)
 
 Claude Haiku 5.5 has two rate cards chosen by prompt length: a request whose prompt (input +
 cache writes + cache reads) is over 100,000 tokens pays the higher rates for the whole request.
@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from ..errors import UnknownModelPricingError
 
 PRICING_SOURCE = "https://platform.claude.com/docs/en/about-claude/pricing"
-PRICING_VERIFIED_ON = "2026-12-08"
+PRICING_VERIFIED_ON = "2026-12-09"
 MTOK = 1_000_000
 
 

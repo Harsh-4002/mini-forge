@@ -73,11 +73,11 @@ def events(logs: Path) -> list[dict]:
     return [json.loads(l) for l in path.read_text().splitlines()] if path.exists() else []
 
 
-# --- pricing (verified 2026-12-08) --------------------------------------------------------------
+# --- pricing (verified 2026-12-08, re-verified 2026-12-09) --------------------------------------------------------------
 
 
 def test_haiku_pricing_matches_verified_page() -> None:
-    assert PRICING_VERIFIED_ON == "2026-12-08"
+    assert PRICING_VERIFIED_ON == "2026-12-09"
     s, l = HAIKU.standard, HAIKU.long_context
     assert (s.input, s.output, s.cache_write_5m, s.cache_write_1h, s.cache_read) == (0.10, 0.50, 0.125, 0.20, 0.01)
     assert (l.input, l.output, l.cache_write_5m, l.cache_write_1h, l.cache_read) == (0.50, 2.50, 0.625, 1.00, 0.05)
