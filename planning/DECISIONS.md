@@ -162,3 +162,16 @@ UI is not scored by the brief; it is built only after blocks 0–8 pass (see IMP
 ### D13 — Bonus items chosen
 Presidio-based NER (now part of the core PHI layers, D4), FastAPI upload endpoint, unit tests for
 tokenization and policy; consent revocation last (bonus tier). Deferred: Cedar, LiteLLM proxy, n8n.
+
+### D17 — SOP metadata, general SOPs and evidence scoring (Block 2)
+- Metadata is read from each SOP file only: ID from the `# SOP-NNN` title (must match the filename),
+  CARC from `(CARC NN)` in the title, action from the single `Action:` line, category from the filename
+  slug (matches the category vocabulary used across the pack). Anything inconsistent is excluded, not guessed.
+- An approved SOP without an `Action:` line is *general* (SOP-199): searchable, never a category.
+- Duplicate approved IDs/categories refuse to build the library; a CARC claimed by two SOPs is dropped
+  from the CARC map.
+- Retrieval is pure-Python BM25 with a light stemmer; CARC codes are indexed as distinct terms for
+  search only. Evidence scoring (phrase-only, header label lines ignored) ranks denial categories for the
+  policy engine; `conflict` when the runner-up reaches 80% of the top score. It is a check on the
+  model's choice, never a classifier on its own. Thresholds were calibrated in tests (supplied letters +
+  synthetic paraphrases), never against labels at runtime.

@@ -66,3 +66,7 @@ class TokenNotFoundError(VaultError):
 
 class TokenCollisionError(VaultError):
     """A token was re-used for a different value within one correlation ID."""
+
+
+class SOPLibraryError(MiniForgeError):
+    """The SOP library cannot be built safely (missing dir, duplicate IDs, nothing approved)."""
