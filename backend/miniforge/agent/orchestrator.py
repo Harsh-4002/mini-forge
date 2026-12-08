@@ -531,8 +531,16 @@ class Orchestrator:
             return {"type": "tool_result", "tool_use_id": use.get("id", ""), "content": content}
         try:
             self._execute_action(run, call, decision, step)
-        except DetokenizationError:
-            run.denied.append({"tool": decision.tool, "reason": "release_refused"})
+        except DetokenizationError as exc:
+            # The policy allowed the call but the scoped release was refused (e.g. two different claim
+            # numbers in one letter): audit it as a deny decision so the refusal is explicit in the trail.
+            # Nothing was released and nothing was written to the outbox.
+            reason = f"release_refused:{exc.code}"
+            rt.audit.log(AuditEventType.POLICY_DECISION, correlation_id=run.correlation_id, batch_id=run.batch_id,
+                         step=step, data={"agent": rt.agent_name, "tool": decision.tool, "effect": "deny",
+                                          "rule": "detokenize", "reason": reason, "detokenize": [],
+                                          "refused_fields": sorted(exc.fields)})
+            run.denied.append({"tool": decision.tool, "reason": reason})
             return self._error_result(use, prompts.tool_denied("release_refused"))
         return {"type": "tool_result", "tool_use_id": use.get("id", ""), "content": prompts.tool_ok(tool)}
 
@@ -551,14 +559,21 @@ class Orchestrator:
     def _execute_action(self, run: _Run, call: ToolCall, decision: Decision, step: int,
                         tolerate_ambiguous: bool = False) -> None:
         rt = self.rt
+        refused: DetokenizationError | None = None
         try:
             released = release(decision, run.correlation_id, rt.vault)
-        except DetokenizationError:
+        except DetokenizationError as exc:
             if not tolerate_ambiguous:
                 raise
+            # Forced human-review flag: it still goes ahead, with nothing released, and the refusal is recorded.
+            refused = exc
             released = Released(fields={}, tokens={}, missing=tuple(decision.detokenize))
+        detail: dict[str, Any] = {"tool": call.tool, "fields": sorted(released.fields),
+                                  "missing": list(released.missing)}
+        if refused is not None:
+            detail.update(release_refused=refused.code, refused_fields=sorted(refused.fields))
         rt.audit.log(AuditEventType.DETOKENIZED, correlation_id=run.correlation_id, batch_id=run.batch_id, step=step,
-                     data={"tool": call.tool, "fields": sorted(released.fields), "missing": list(released.missing)})
+                     data=detail)
 
         args, wq = call.args, rt.policies.work_queues
         record: dict[str, Any] = {

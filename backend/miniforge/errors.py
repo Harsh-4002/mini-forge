@@ -86,7 +86,16 @@ class SOPLibraryError(MiniForgeError):
 
 
 class DetokenizationError(MiniForgeError):
-    """A release was refused (denied decision, ambiguous field, forbidden field). Never carries values."""
+    """A release was refused (denied decision, ambiguous field, forbidden field). Never carries values.
+
+    ``code`` is a fixed reason code and ``fields`` names the field(s) concerned, so the refusal can be
+    audited without parsing the message.
+    """
+
+    def __init__(self, message: str, *, code: str = "release_refused", fields: tuple[str, ...] = ()):
+        self.code = code
+        self.fields = tuple(fields)
+        super().__init__(message)
 
 
 class GatewayError(MiniForgeError):

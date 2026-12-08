@@ -23,7 +23,7 @@ list for that recording.
 | 2:40–3:05 | `head -c 700 logs/model_requests.jsonl` | "This is exactly what went to the model: tokens like `[[CLAIM_NUMBER_1_3f9a…]]` with a per-letter nonce, so text in a letter can't forge a token." |
 | 3:05–4:15 | Dashboard (`serve_api.py` + `npm start`): Overview → Document results → open DOC-004 (Timeline, Outbox) → Policy & audit → Evaluation & security | "Every step carries the letter's correlation ID. Outbox fields are limited to what the policy releases and shown here as token chips. The audit chain is verified. Security is reported as 'N detected over M scanned', never as a blanket 'safe'." |
 | 4:15–4:40 | Batch page: the live-provider option is greyed out | "Paid runs are CLI-only unless explicitly enabled. Every state-changing API call needs a loopback origin and a per-process request token, so a web page can't upload letters or spend money." |
-| 4:40–5:00 | `backend/.venv/bin/pytest -q backend` (result line only) | "685 tests, including adversarial ones: injection, forged tools, token look-alikes, cross-site requests, NER failing mid-batch, budget exhaustion." |
+| 4:40–5:00 | `backend/.venv/bin/pytest -q backend` (result line only) | "690 tests, including adversarial ones: injection, forged tools, token look-alikes, cross-site requests, NER failing mid-batch, budget exhaustion." |
 
 **Optional, if time allows**
 

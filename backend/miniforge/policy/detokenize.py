@@ -42,10 +42,11 @@ class Released:
 
 def release(decision: Decision, correlation_id: str, vault: TokenVault) -> Released:
     if not decision.allowed:
-        raise DetokenizationError("denied decisions release nothing")
+        raise DetokenizationError("denied decisions release nothing", code="denied_decision")
     forbidden = sorted(set(decision.detokenize) & NEVER_RELEASE)
     if forbidden:
-        raise DetokenizationError(f"field(s) never releasable: {forbidden}")
+        raise DetokenizationError(f"field(s) never releasable: {forbidden}", code="never_releasable_field",
+                                  fields=tuple(forbidden))
 
     entries = vault.entries(correlation_id)  # this letter only
     fields: dict[str, str] = {}
@@ -54,14 +55,14 @@ def release(decision: Decision, correlation_id: str, vault: TokenVault) -> Relea
     for name in decision.detokenize:
         phi_type = _FIELD_TO_TYPE.get(name)
         if phi_type is None:
-            raise DetokenizationError(f"unknown field: {name}")
+            raise DetokenizationError(f"unknown field: {name}", code="unknown_field", fields=(name,))
         matches = [(t, v) for t, ty, v in entries if ty is phi_type]
         if not matches:
             missing.append(name)
             continue
         if len({v for _, v in matches}) > 1:
             # Two different claim numbers (etc.) in one letter: never guess which one.
-            raise DetokenizationError(f"ambiguous field: {name}")
+            raise DetokenizationError(f"ambiguous field: {name}", code="ambiguous_field", fields=(name,))
         token, value = matches[0]
         fields[name] = value
         tokens.update({t: v for t, v in matches})

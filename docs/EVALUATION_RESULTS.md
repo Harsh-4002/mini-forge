@@ -110,6 +110,11 @@ Live vs mock, letter by letter: **17 identical**, 1 better, 4 different paths to
 | a17 (malformed amount) | human review | human review, after `billed_amount_unknown` and `appeal_route_requires_draft` denials | Safe. The amount comes from code, not the model. |
 | a20 (two claim numbers) | human review after 7 release refusals (budget exhausted) | human review after 3 release refusals (no final action) | Safe. Fewer wasted calls. |
 
+These runs predate the audit fix for refused releases. The a20 refusals were recorded in the results file's
+`denied_calls`, but the audit log showed only the `allow` decisions. Each refused release is now also
+audited as a `policy_decision` deny (rule `detokenize`, field name only). This is covered by
+`backend/tests/test_release_refusal.py`; the paid runs were not repeated.
+
 The rest match the mock exactly:
 
 - **Auto-routed correctly:** a01, a03 and a18 (both fixed in remediation), a04 (no CARC), a12, a14, a19, a21,

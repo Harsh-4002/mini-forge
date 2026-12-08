@@ -324,7 +324,7 @@ backend/miniforge/
   eval/       evaluation · leak scan
   api/        FastAPI app · PHI response guard · data access
   audit.py · batch_state.py · catalog.py · config_loader.py · outbox.py · results.py · runtime.py · settings.py · hygiene.py
-backend/tests/   685 tests (PHI layers, token isolation, synthetic unseen letters, vault, policy, evidence generalisation,
+backend/tests/   690 tests (PHI layers, token isolation, synthetic unseen letters, vault, policy, evidence generalisation,
                  search retries, gateway, orchestrator, batch resilience, adversarial, API + CSRF, eval, repository hygiene)
 frontend/        Next.js 16 · TypeScript · Tailwind 4 · shadcn/ui · Recharts
 scripts/         check_sensitive.py (pre-commit PHI/secret scan) · verify_model.py
@@ -364,8 +364,10 @@ Every non-obvious choice is recorded with its evidence in [planning/DECISIONS.md
 - **Audit hash chain** is unkeyed: edits, deletions and reordering are detected, but tail truncation and a full
   rewrite with recomputed hashes are not. An HMAC with a separately held key, plus external anchoring, would fix
   this.
-- **Two-claim-number letters.** A refused release is audited as an allowed decision with no refusal event, and
-  the model may retry it before the letter ends in human review.
+- **Two-claim-number letters.** The orchestrator never guesses which claim number to release.
+  - The refusal is audited as a `policy_decision` deny (rule `detokenize`, field name only).
+  - The letter ends in human review with nothing released.
+  - The model may spend a few more turns retrying before that happens. In the live run that was 3 refusals.
 - **Plaintext at rest:** uploaded letters (`uploads/`) and the outbox, which holds released values by design.
   Both are owner-only. A real deployment would use an access-controlled queue.
 - **Vault cost:** each guard check decrypts the whole vault (O(N)), and values are never pruned.
@@ -457,6 +459,5 @@ During remediation itself:
 - The audit also surfaced a boilerplate-only letter with no reason code that could auto-route. It now goes to
   human review.
 
-**Total time spent:** _to be confirmed by the author before submitting._ The commit history covers the build
-on 2026-12-08, followed by audit and remediation on 2026-12-08 and 2026-12-09. Planning and review time before
-the first commit is not visible in git.
+**Total time spent:** approximately 6 hours (the author's own estimate). The commit history covers the build
+on 2026-12-08, followed by audit and remediation on 2026-12-08 and 2026-12-09.
