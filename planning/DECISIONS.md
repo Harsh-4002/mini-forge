@@ -287,7 +287,7 @@ tokenization and policy; consent revocation last (bonus tier). Deferred: Cedar, 
   calling confirmed with a synthetic prompt only.
 - Two live batches: 12/12 on category, action, human review, action-tool sequence and CARC; 0 policy denials;
   leak count 0 (23 requests each); total cost $0.0071 per full run; max $0.0011 per letter vs the $0.05 cap.
-  Details: `docs/EVALUATION_RESULTS.md`.
+  Details: README §5.
 - No prompt tuning: results gave no failure to fix, and tuning against the 12 labelled letters would overfit the
   evaluation set (the interview uses an unseen letter).
 - C14 confirmed: Haiku 5.5 costs ~50x below the per-letter cap; budget enforcement remains a guard, not a

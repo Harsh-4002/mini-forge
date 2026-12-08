@@ -16,7 +16,7 @@ the specific fields a policy allows for a specific tool.
 | **Total LLM cost of one full run** | **$0.0076** (24 calls; max $0.0011 per letter vs a $0.05 cap) |
 | 24 synthetic unseen letters, live | 0 errors, 0 leak detections, no unsafe outcome; $0.0174 |
 
-Full results: [docs/EVALUATION_RESULTS.md](docs/EVALUATION_RESULTS.md). Design records: [planning/](planning/).
+Full results: §5 below. Design records: [planning/](planning/).
 
 ---
 
@@ -251,7 +251,7 @@ Results: 0 errors, 0 leak detections (50 requests, 50 responses, 376 audit event
 Live and mock outcomes were identical on 17 letters. Live was more accurate than mock on one letter: it correctly
 auto-drafted a $3,210 appeal under SOP-104's $5,000 limit, which mock had escalated. On the rest, live reached the
 same safe ending by a different path. These letters have no outcome labels, so they were judged by hand against
-the SOPs ([details](docs/EVALUATION_RESULTS.md#4-synthetic-unseen-letters-24--live-post-remediation)).
+the SOPs.
 
 How the tricky letters were handled:
 
@@ -329,7 +329,6 @@ backend/tests/   690 tests (PHI layers, token isolation, synthetic unseen letter
 frontend/        Next.js 16 · TypeScript · Tailwind 4 · shadcn/ui · Recharts
 scripts/         check_sensitive.py (pre-commit PHI/secret scan) · verify_model.py
 planning/        PRD · ARCHITECTURE · SECURITY · IMPLEMENTATION_PLAN · TEST_PLAN · UI_UX_SPEC · DECISIONS
-docs/            EVALUATION_RESULTS
 ```
 
 ---
