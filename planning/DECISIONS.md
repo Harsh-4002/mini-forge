@@ -352,3 +352,11 @@ tokenization and policy; consent revocation last (bonus tier). Deferred: Cedar, 
 - Verified by rendering: all 8 screens at desktop and 400px with 0px horizontal overflow and no console errors;
   fixed a clipped bar-end label (wider label margin) and wrapped table cells; rendered-DOM scan of 56 views found
   0 labelled PHI values.
+
+### D27 — README and clean-clone verification (Block 11)
+- README written for reviewers: localhost steps, architecture, PHI story, agent/policy, live results (12/12,
+  leak count 0, $0.0071 per full run), dashboard/API, layout, decisions/limitations, AI usage.
+- Verified from a fresh `git clone` following the README literally: the clone contains no data pack, brief, zip or
+  `.env`; after unzipping the pack, creating the venv, installing the NER model and generating a vault key, the
+  mock batch completed (exit 0), `evaluate.py` reported 12/12 with leak count 0 and self-test 60/60 (exit 0),
+  544 tests passed (live test skipped), and the dashboard installed with `npm ci` and built cleanly.
