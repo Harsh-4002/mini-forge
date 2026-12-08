@@ -175,3 +175,25 @@ tokenization and policy; consent revocation last (bonus tier). Deferred: Cedar, 
   policy engine; `conflict` when the runner-up reaches 80% of the top score. It is a check on the
   model's choice, never a classifier on its own. Thresholds were calibrated in tests (supplied letters +
   synthetic paraphrases), never against labels at runtime.
+
+### D18 — Policy engine semantics (Block 3)
+- Fixed evaluation order: catalogue → rule exists (default deny) → effect → argument shape → sequence /
+  idempotency → grounding → `when` conditions. Every decision carries a fixed `rule` and `reason` code and
+  is audited (`policy_decision`) with released field *names* only.
+- Trusted inputs only: billed amount, CARC, readability and phrase evidence come from deterministic code
+  (`DocumentContext`); retrieved SOPs and executed actions from `RunState`, which only the orchestrator
+  updates after an allowed tool actually ran. Model arguments are claims to be checked, never facts.
+- Grounding for `route_to_work_queue` / `draft_appeal`: cited SOP approved and retrieved this run; it is a
+  denial SOP for the claimed category; route action equals the SOP's `Action:`; letter readable; parsed
+  CARC maps to the claimed category (unmapped or conflicting CARC ⇒ deny); phrase evidence not
+  conflicting and not favouring another category; weak evidence is accepted only when a parsed CARC agrees.
+- `flag_for_human_review` needs only an approved SOP citation and may run without a prior search
+  (escalation is the safe direction and is used by deterministic fail-closed paths).
+- Sequence: actions require a prior `search_sop`; nothing runs after a terminal action (route or flag);
+  `route(appeal_with_records)` requires an executed `draft_appeal`, and after a draft only that route is
+  allowed; identical or repeated drafts are duplicates.
+- `when` keys understood: `category`, `billed_amount_max` (inclusive, unknown amount ⇒ deny). Any other
+  key ⇒ deny.
+- De-tokenization releases only an allowed decision's fields, from the current letter's vault entries;
+  ambiguous fields (two different values of one type) are refused; `date_of_birth` is never released even if
+  a policy file listed it (defence in depth, no tool needs it).

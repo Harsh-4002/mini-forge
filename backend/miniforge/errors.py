@@ -70,3 +70,7 @@ class TokenCollisionError(VaultError):
 
 class SOPLibraryError(MiniForgeError):
     """The SOP library cannot be built safely (missing dir, duplicate IDs, nothing approved)."""
+
+
+class DetokenizationError(MiniForgeError):
+    """A release was refused (denied decision, ambiguous field, forbidden field). Never carries values."""
