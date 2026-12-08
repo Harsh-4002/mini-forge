@@ -113,3 +113,11 @@ class UnknownModelPricingError(GatewayError):
 
 class RuntimeConfigError(MiniForgeError):
     """The runtime cannot be assembled safely (missing vault key, missing work queue, ...)."""
+
+
+class InputNotAllowedError(MiniForgeError):
+    """An input path is outside the approved roots (or not a usable directory). `reason` is a fixed code."""
+
+    def __init__(self, reason: str):
+        self.reason = reason
+        super().__init__(f"input not allowed: {reason}")

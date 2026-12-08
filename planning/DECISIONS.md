@@ -250,3 +250,15 @@ tokenization and policy; consent revocation last (bonus tier). Deferred: Cedar, 
   never relaxed.
 - The vault-backed and NER audit guards are now active for every run; if NER cannot load, the run continues
   with every letter failing closed (audited as `ner_unavailable`).
+
+### D21 — Batch runner CLI (Block 6)
+- `backend/.venv/bin/python run.py --input documents/ [--agent NAME] [--provider mock|anthropic] [--quiet]`.
+  Fully unattended; no prompts. Settings come from environment variables, then the repo-root `.env`.
+- `--input` must resolve (symlinks followed) to a directory inside an approved root — `documents` (data pack)
+  or `uploads` (runtime) by default, narrowed by `MINIFORGE_API_ALLOWED_ROOTS`. Traversal, other absolute
+  paths and escaping symlinks are refused before anything runs; the same resolver will back the API.
+- Output prints generated document IDs and outcome codes only — never filenames (they can contain PHI),
+  letter text or values. Errors print fixed messages (exception messages are never echoed).
+- Exit codes: 0 completed · 2 configuration/input refused (incl. missing vault key, invalid settings, data
+  pack not found) · 3 agent not in catalogue (refusal audited) · 4 completed with letter errors · 1 unexpected.
+- Consent revocation stays in the bonus tier (`TokenVault.revoke` exists; its CLI comes after P0).
