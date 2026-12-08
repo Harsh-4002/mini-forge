@@ -1,8 +1,9 @@
 """Keyword retrieval (BM25) over approved SOPs and deterministic category evidence.
 
 - `search()` backs the `search_sop` tool. It only ever sees approved SOPs.
-- `evidence()` scores a tokenized letter against each *denial* SOP's text. The policy engine uses
-  it to detect a wrong SOP choice or conflicting evidence; it never decides a category on its own.
+- `evidence()` scores a tokenized letter's narrative against each *denial* SOP's text. It is
+  secondary to an explicit CARC: the policy engine uses it to confirm a category when no CARC was
+  parsed, and to catch a clear contradiction when one was; it never decides a category on its own.
 - Pure Python, deterministic, no network or embeddings. Tokens like [[CLAIM_NUMBER_1]] and
   `<label>: <value>` header lines are ignored so identifiers and template text do not score.
 """
@@ -34,6 +35,18 @@ _STOPWORDS = frozenset(
 _TOKEN = re.compile(TOKEN_PATTERN)
 _LABEL_LINE = re.compile(r"(?m)^[ \t]*[A-Za-z][A-Za-z '#./()-]{0,40}:[^\n]*$")
 _WORD = re.compile(r"[a-z]+")
+_SENTENCE = re.compile(r"(?<=[.!?;])\s+|\n[ \t]*\n")  # sentence end or blank line; wrapped lines stay joined
+# Generic denial wording (domain vocabulary, not letter-specific): a narrative sentence containing one
+# of these *states* a denial reason. Sentences without it (identity, contact, boilerplate) are
+# incidental and never count as a stated reason. The noun "denial" is excluded: it appears in headers.
+_DENIAL_CUE = re.compile(
+    r"\b(?:den(?:y|ied|ies)|reject(?:ed|ion)?|cannot\s+be\s+(?:paid|processed|covered)"
+    r"|not\s+(?:be\s+)?(?:paid|payable|covered|eligible|obtained|on\s+file|supported|medically)"
+    r"|does\s+not|did\s+not|was\s+not|were\s+not|no\s+(?:payment|authori[sz]ation|precertification|coverage)"
+    r"|missing|absent|required|requires|invalid|incomplete|insufficient|expired|exceed(?:s|ed)?|beyond"
+    r"|duplicate|previously\s+(?:paid|processed|received|submitted)|terminated|inactive|lapsed)\b",
+    re.IGNORECASE,
+)
 
 
 def stem(word: str) -> str:
@@ -85,9 +98,40 @@ class Evidence:
     margin: float          # top / runner-up (inf if no runner-up)
     strong: bool           # top clears MIN_EVIDENCE_SCORE and no conflict
     conflict: bool         # a second category scores close to the top
+    # Per-category scores of each narrative sentence that states a denial reason (see _DENIAL_CUE).
+    stated: tuple[dict[str, float], ...] = ()
 
     def supports(self, category: str) -> bool:
         return self.strong and self.top_category == category
+
+    def clearly_favours_other_than(self, category: str) -> bool:
+        """The narrative points *clearly* away from `category`: another category is on top, clears the
+        evidence floor, and `category` does not come close (below CONFLICT_RATIO of the top). A close
+        call is ambiguity, not contradiction."""
+        if self.top_category is None or self.top_category == category:
+            return False
+        top = self.scores.get(self.top_category, 0.0)
+        return top >= MIN_EVIDENCE_SCORE and self.scores.get(category, 0.0) < CONFLICT_RATIO * top
+
+    def states_reason_for(self, category: str) -> bool:
+        """Some sentence that states a denial reason is clearly about `category`."""
+        for scores in self.stated:
+            top_category, top = max(scores.items(), key=lambda kv: (kv[1], kv[0]))
+            if top_category == category and top >= MIN_EVIDENCE_SCORE:
+                return True
+        return False
+
+    def backed_rival(self, category: str) -> str | None:
+        """A different category that scores close to (or above) `category` overall *and* is the subject of
+        a sentence stating a denial reason. Both signals must agree: a close score from incidental words, or
+        one noisy sentence, is not enough. Returns the rival category or None."""
+        own = self.scores.get(category, 0.0)
+        for other, score in sorted(self.scores.items(), key=lambda kv: (-kv[1], kv[0])):
+            if other == category or score < MIN_EVIDENCE_SCORE or score < CONFLICT_RATIO * own:
+                continue
+            if self.states_reason_for(other):
+                return other
+        return None
 
 
 class Retriever:
@@ -124,17 +168,20 @@ class Retriever:
             hits.append(SearchHit(s.sop_id, s.title, round(score, 4), s.kind, s.category, s.action, s.body))
         return hits
 
+    def _category_scores(self, q: list[str]) -> dict[str, float]:
+        return {s.category: round(self._score(q, i), 4)
+                for i, s in enumerate(self._sops) if s.kind is SOPKind.DENIAL and s.category}
+
     def evidence(self, tokenized_letter: str) -> Evidence:
-        q = terms(letter_reason_text(tokenized_letter)[:MAX_QUERY_CHARS * 4])
-        scores = {
-            s.category: round(self._score(q, i), 4)
-            for i, s in enumerate(self._sops)
-            if s.kind is SOPKind.DENIAL and s.category
-        }
+        narrative = letter_reason_text(tokenized_letter)[:MAX_QUERY_CHARS * 4]
+        scores = self._category_scores(terms(narrative))
+        stated = tuple(sc for sentence in _SENTENCE.split(narrative)
+                       if _DENIAL_CUE.search(sentence) and (sc := self._category_scores(terms(sentence)))
+                       and max(sc.values()) > 0)
         ranked = sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))
         top, top_score = ranked[0] if ranked else (None, 0.0)
         second, second_score = ranked[1] if len(ranked) > 1 else (None, 0.0)
         margin = math.inf if second_score <= 0 else round(top_score / second_score, 3)
         conflict = top_score >= MIN_EVIDENCE_SCORE and second_score >= CONFLICT_RATIO * top_score
         strong = top_score >= MIN_EVIDENCE_SCORE and not conflict
-        return Evidence(scores, top if top_score > 0 else None, second, margin, strong, conflict)
+        return Evidence(scores, top if top_score > 0 else None, second, margin, strong, conflict, stated)

@@ -257,12 +257,26 @@ class PolicyEngine:
                 return "carc_contradicts_category"
             carc_agrees = True
         evidence = doc.evidence
+        if carc_agrees:
+            # An explicit payer code that maps to this category is the primary evidence. The narrative
+            # vetoes it only when it clearly points elsewhere, or when a close rival category is also
+            # stated as a denial reason in its own sentence (two stated reasons: the reason cannot be
+            # determined, SOP-199 r1). A close score from incidental words alone (identity or contact
+            # lines, "services provided") is not a contradiction.
+            if evidence.clearly_favours_other_than(category):
+                return "narrative_contradicts_carc"
+            if evidence.backed_rival(category) is not None:
+                return "second_stated_reason"
+            return None
+        # No CARC: the narrative alone must be strong and unambiguous, and must actually state a reason.
         if evidence.conflict:
             return "conflicting_evidence"
         if evidence.strong and evidence.top_category != category:
             return "evidence_contradicts_category"
-        if not evidence.strong and not carc_agrees:
+        if not evidence.strong:
             return "insufficient_evidence"
+        if not evidence.stated:
+            return "no_stated_reason"  # strong score from incidental words only (SOP-199 r1)
         return None
 
     @staticmethod
