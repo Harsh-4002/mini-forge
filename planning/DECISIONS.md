@@ -309,3 +309,29 @@ tokenization and policy; consent revocation last (bonus tier). Deferred: Cedar, 
   system-generated timestamps are excluded from that check.
 - Audit integrity fix found while wiring the API: the logger now reads the previous hash from the file under
   the exclusive lock on every write, so several loggers (API + batch runtimes, CLI + API) share one valid chain.
+
+### D25 — Dashboard foundation (Block 10a)
+- Next.js 16 (App Router) + TypeScript 5.9 (strict, `noUncheckedIndexedAccess`) + Tailwind 4 + shadcn/ui
+  components (as source: button, card, badge, table, tabs, sheet, skeleton on Radix) + Recharts 3 + TanStack Query.
+  Versions pinned to releases at least two weeks old; TypeScript 7 skipped (native compiler; Next's type-check
+  relies on the JS compiler API). Next.js telemetry disabled in every npm script; server binds to 127.0.0.1.
+- Dark theme by default (slate surfaces, restrained teal accent), light via toggle with its own tokens. Chart
+  series teal validated with the dataviz palette validator on the actual card surfaces: `#0d9488` (light) and
+  `#0fa596` (dark) pass every check; Tailwind teal-400/500 failed the dark lightness band and were not used.
+- Charts follow the dataviz method: ranked horizontal bars (one hue) for category / work-queue counts, a single
+  line for cost per batch, stat tiles for KPIs (no one-bar charts); hairline solid grid, text tokens for labels,
+  hover tooltips, and a Table view on every chart. Status colours only for allow/deny/review and always with
+  icon + label.
+- All data comes from the API; `npm run check:no-fixtures` fails on hard-coded result data. Errors show an
+  explicit "API not reachable" state — never placeholder numbers.
+- Identifiers render as token chips; there is no code path that requests or displays a raw value. The security
+  chip and tiles show "N detected · M requests scanned" with the detection-not-proof disclaimer — no blanket
+  "PHI-safe" claim (correction 8).
+- Verified by rendering: headless screenshots of every screen (dark, light, 400px) reviewed; fixes made for
+  mobile overflow (grid children `min-w-0`), wrapping identifiers, a misleading provider chip and event names.
+  Rendered-DOM scan of 52 views: 0 labelled PHI values.
+- Repository hygiene fix found while committing the UI: the data-pack and runtime ignore patterns were
+  unanchored (`documents/`), so they also ignored the Next.js `src/app/documents/` route. They are now anchored to
+  the repo root (`/documents/`, `/config/`, `/data/`, ...) in both `.gitignore` and the sensitive-content scanner,
+  with regression tests. Generated lockfiles skip the known-value check (pre-release version tags collide with
+  the data pack's fictional name parts) but are still scanned for secrets and forbidden paths.

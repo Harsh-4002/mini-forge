@@ -41,7 +41,15 @@ def test_findings_never_contain_values(known: KnownValues) -> None:
     ("documents/DOC-001.txt", True), ("labels.json", True), ("config/agents.yaml", True),
     ("data/vault.db", True), ("logs/audit.jsonl", True), (".env", True), (".env.local", True),
     ("outbox/a.json", True), ("brief.pdf", True), (".env.example", False), ("backend/miniforge/models/config.py", False),
-    ("planning/PRD.md", False),
+    ("planning/PRD.md", False), ("frontend/src/app/documents/page.tsx", False), ("backend/miniforge/api/data.py", False),
+    ("frontend/node_modules/x/index.js", True), ("frontend/.next/build", True),
 ])
 def test_forbidden_paths(path: str, bad: bool) -> None:
     assert bool(scan_paths([path])) is bad
+
+
+def test_lockfiles_skip_known_value_check_but_not_secrets(known: KnownValues) -> None:
+    text = '"@pkg/core": "^2.0.0-quillon.3"'  # version string colliding with a name part
+    assert scan_content("frontend/package-lock.json", text, known) == []
+    assert scan_content("frontend/src/app/page.tsx", text, known)[0].kind == "known_phi_value"
+    assert scan_content("frontend/package-lock.json", "AKIA" + "B" * 16, known)[0].kind == "secret:aws_access_key"

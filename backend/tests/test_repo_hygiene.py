@@ -44,6 +44,9 @@ MUST_NOT_BE_IGNORED = [
     "backend/pyproject.toml",
     "backend/miniforge/settings.py",
     "backend/tests/test_audit.py",
+    "frontend/src/app/documents/page.tsx",   # a source folder named like the data pack must stay tracked
+    "frontend/src/app/policy/page.tsx",
+    "backend/miniforge/api/data.py",
 ]
 
 

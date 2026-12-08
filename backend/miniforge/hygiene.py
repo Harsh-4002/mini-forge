@@ -15,8 +15,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 FORBIDDEN_PATH = re.compile(
-    r"(?:^|/)(?:documents|sops|config|outbox|logs|data|results|uploads|\.venv|node_modules)/"
-    r"|(?:^|/)(?:labels\.json|README_DATA\.md)$"
+    r"^(?:documents|sops|config|outbox|logs|data|results|uploads)/"     # data pack + runtime, repo root only
+    r"|(?:^|/)(?:\.venv|node_modules|\.next)/"
+    r"|^(?:labels\.json|README_DATA\.md)$"
     r"|(?:^|/)\.env(?:\.(?!example$)[^/]*)?$"
     r"|\.(?:db|db-journal|sqlite3?|jsonl|log|docx|pdf|zip|pem|key|p12|pfx)$"
 )
@@ -76,9 +77,14 @@ class Finding:
     count: int = 1
 
 
+# Generated dependency lockfiles are full of pre-release version tags that collide with the data
+# pack's fictional name parts; they are still scanned for secrets and forbidden paths.
+_LOCKFILES = re.compile(r"(?:^|/)(?:package-lock\.json|yarn\.lock|pnpm-lock\.yaml|poetry\.lock|uv\.lock)$")
+
+
 def scan_content(path: str, text: str, known: KnownValues | None) -> list[Finding]:
     findings = [Finding(path, f"secret:{name}") for name, p in SECRET_PATTERNS.items() if p.search(text)]
-    if known is not None and (n := known.count_in(text)):
+    if known is not None and not _LOCKFILES.search(path) and (n := known.count_in(text)):
         findings.append(Finding(path, "known_phi_value", n))
     return findings
 

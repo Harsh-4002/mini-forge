@@ -17,21 +17,22 @@ id_rsa*
 
 # --- Supplied assessment data pack (confidential; PHI-like test values) ----
 # Reviewers supply these locally (unzip into repo root or set MINIFORGE_DATA_DIR).
-documents/
-sops/
-config/
-labels.json
-README_DATA.md
+# Anchored to the repo root so same-named source folders (e.g. a Next.js route) are not ignored.
+/documents/
+/sops/
+/config/
+/labels.json
+/README_DATA.md
 *.docx
 *.pdf
 *.zip
 
 # --- Runtime data (vault, outbox, logs, results, uploads) ------------------
-outbox/
-logs/
-data/
-results/
-uploads/
+/outbox/
+/logs/
+/data/
+/results/
+/uploads/
 *.db
 *.db-journal
 *.db-wal

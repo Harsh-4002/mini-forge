@@ -1,0 +1,119 @@
+@import "tailwindcss";
+
+/* Dark is the default theme (class on <html>); light is opt-in via the toggle. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ---------------------------------------------------------------------------
+   Design tokens. Light values on :root, dark values on .dark.
+   Chart series colours were validated with the dataviz palette validator
+   against the card surfaces (#ffffff light, #0f172a dark).
+   --------------------------------------------------------------------------- */
+:root {
+  --background: #f8fafc;
+  --surface: #ffffff;
+  --surface-muted: #f1f5f9;
+  --border: #e2e8f0;
+  --ring: #0d9488;
+  --text: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --accent: #0d9488;
+  --accent-foreground: #ffffff;
+  --accent-soft: rgba(13, 148, 136, 0.1);
+
+  --series-1: #0d9488;
+  --chart-grid: #e2e8f0;
+  --chart-axis: #cbd5e1;
+
+  /* Status palette: never used for series; always shipped with an icon + label. */
+  --status-good: #0aac23;
+  --status-warning: #fbb315;
+  --status-serious: #f18a59;
+  --status-critical: #dc3c3d;
+  --status-good-text: #006c10;
+  --status-critical-text: #b42324;
+  --status-warning-text: #8a5a00;
+
+  --token-bg: rgba(13, 148, 136, 0.1);
+  --token-text: #0f766e;
+  --token-border: rgba(13, 148, 136, 0.35);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #020617;
+  --surface: #0f172a;
+  --surface-muted: #131c31;
+  --border: #1e293b;
+  --ring: #2dd4bf;
+  --text: #e2e8f0;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --accent: #2dd4bf;
+  --accent-foreground: #042f2e;
+  --accent-soft: rgba(45, 212, 191, 0.1);
+
+  --series-1: #0fa596;
+  --chart-grid: #1e293b;
+  --chart-axis: #334155;
+
+  --status-good-text: #53c556;
+  --status-critical-text: #f08a8b;
+  --status-warning-text: #fbc94d;
+
+  --token-bg: rgba(45, 212, 191, 0.08);
+  --token-text: #5eead4;
+  --token-border: rgba(45, 212, 191, 0.3);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-text: var(--text);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-soft: var(--accent-soft);
+  --color-good: var(--status-good);
+  --color-good-text: var(--status-good-text);
+  --color-critical: var(--status-critical);
+  --color-critical-text: var(--status-critical-text);
+  --color-warning: var(--status-warning);
+  --color-warning-text: var(--status-warning-text);
+  --color-serious: var(--status-serious);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+html,
+body {
+  background: var(--background);
+  color: var(--text);
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Recharts: recessive chrome, text tokens only. */
+.recharts-cartesian-axis-tick-value {
+  fill: var(--text-secondary);
+  font-size: 12px;
+}
+.recharts-cartesian-grid line {
+  stroke: var(--chart-grid);
+}
