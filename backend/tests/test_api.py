@@ -199,14 +199,43 @@ def test_one_batch_at_a_time(client) -> None:
         state.batch_lock.release()
 
 
-def test_live_provider_disabled_by_default(client) -> None:
-    response = client.post("/api/batches", json={"root": "documents", "provider": "anthropic"})
-    assert response.status_code == 403 and response.json()["detail"] == "live_runs_disabled"
-    assert client.get("/api/health").json()["live_runs_enabled"] is False
+def test_live_runs_allowed_by_default_but_need_a_key(settings, ner) -> None:
+    app = create_app(settings.model_copy(update={"anthropic_api_key": None}), ner=ner)
+    with dashboard_client(app) as c:
+        health = c.get("/api/health").json()
+        # Allowed by default, but no API key: the dashboard shows why the option is unavailable.
+        assert (health["live_runs_enabled"], health["live_runs_unavailable"]) == (False, "no_api_key")
+        response = c.post("/api/batches", json={"root": "documents", "provider": "anthropic"})
+        assert response.status_code == 400 and response.json()["detail"] == "anthropic_credentials_missing"
+    app.state.mf.vault.close()
+
+
+def test_live_provider_can_be_disabled(settings, ner) -> None:
+    app = create_app(settings.model_copy(update={"api_allow_live": False}), ner=ner)
+    with dashboard_client(app) as c:
+        response = c.post("/api/batches", json={"root": "documents", "provider": "anthropic"})
+        assert response.status_code == 403 and response.json()["detail"] == "live_runs_disabled"
+        health = c.get("/api/health").json()
+        assert (health["live_runs_enabled"], health["live_runs_unavailable"]) == (False, "disabled_on_server")
+    app.state.mf.vault.close()
+
+
+def test_live_runs_enabled_with_key(settings, ner) -> None:
+    app = create_app(settings.model_copy(update={"anthropic_api_key": SecretStr("sk-test-not-a-real-key")}), ner=ner)
+    with dashboard_client(app) as c:
+        health = c.get("/api/health").json()
+        assert (health["live_runs_enabled"], health["live_runs_unavailable"]) == (True, None)
+        assert "sk-test" not in json.dumps(health)
+    app.state.mf.vault.close()
+
+
+def test_settings_default_allows_live() -> None:
+    from miniforge.settings import Settings as S
+    assert S.model_fields["api_allow_live"].default is True
 
 
 def test_live_provider_without_credentials_refused(settings, ner) -> None:
-    app = create_app(settings.model_copy(update={"api_allow_live": True}), ner=ner)
+    app = create_app(settings.model_copy(update={"api_allow_live": True, "anthropic_api_key": None}), ner=ner)
     with dashboard_client(app) as c:
         response = c.post("/api/batches", json={"root": "documents", "provider": "anthropic"})
         assert response.status_code == 400 and response.json()["detail"] == "anthropic_credentials_missing"

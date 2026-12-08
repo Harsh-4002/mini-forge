@@ -36,10 +36,18 @@ function JobBadge({ status }: { status: string }) {
   );
 }
 
-/** Live (paid) runs can be started from the dashboard only when the server sets MINIFORGE_API_ALLOW_LIVE=true. */
+/** Live (paid) runs need MINIFORGE_API_ALLOW_LIVE (default true) and ANTHROPIC_API_KEY on the server. */
 function useLiveEnabled(): boolean {
   const health = useQuery({ queryKey: ["health"], queryFn: api.health });
   return health.data?.live_runs_enabled === true;
+}
+
+function useLiveHint(): string {
+  const health = useQuery({ queryKey: ["health"], queryFn: api.health });
+  const reason = health.data?.live_runs_unavailable;
+  if (reason === "no_api_key") return " · add ANTHROPIC_API_KEY to .env and restart the API";
+  if (reason === "disabled_on_server") return " · disabled on the server";
+  return "";
 }
 
 function errorText(error: unknown): string {
@@ -54,6 +62,7 @@ function StartBatch({ roots }: { roots: string[] }) {
   const [provider, setProvider] = React.useState<Provider>("mock");
   const [confirming, setConfirming] = React.useState(false);
   const liveEnabled = useLiveEnabled();
+  const liveHint = useLiveHint();
   const validSubdir = subdir === "" || /^[A-Za-z0-9_-]{1,64}$/.test(subdir);
 
   const start = useMutation({
@@ -111,7 +120,7 @@ function StartBatch({ roots }: { roots: string[] }) {
             >
               <option value="mock">Mock (offline)</option>
               <option value="anthropic" disabled={!liveEnabled}>
-                Claude Haiku 5.5 (live){liveEnabled ? "" : " · disabled on the server"}
+                Claude Haiku 5.5 (live){liveEnabled ? "" : liveHint}
               </option>
             </select>
           </label>
@@ -156,6 +165,7 @@ function UploadLetter({ onDone }: { onDone: (correlationId: string) => void }) {
   const [file, setFile] = React.useState<File | null>(null);
   const [provider, setProvider] = React.useState<Provider>("mock");
   const liveEnabled = useLiveEnabled();
+  const liveHint = useLiveHint();
   const upload = useMutation({
     mutationFn: () => api.uploadLetter(file!, provider),
     onSuccess: () => {
@@ -194,7 +204,7 @@ function UploadLetter({ onDone }: { onDone: (correlationId: string) => void }) {
           >
             <option value="mock">Mock</option>
             <option value="anthropic" disabled={!liveEnabled}>
-              Claude Haiku 5.5{liveEnabled ? "" : " (disabled)"}
+              Claude Haiku 5.5{liveEnabled ? "" : liveHint}
             </option>
           </select>
           <Button onClick={() => upload.mutate()} disabled={!file || upload.isPending}>

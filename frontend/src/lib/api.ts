@@ -110,6 +110,7 @@ export interface Health {
   ner: string;
   time: string;
   live_runs_enabled: boolean;
+  live_runs_unavailable: "disabled_on_server" | "no_api_key" | null;
 }
 
 export interface BatchSummary {

@@ -39,8 +39,9 @@ class Settings(BaseSettings):
 
     # Optional bearer token for the local API (unset = no auth; the API only binds to loopback).
     api_token: SecretStr | None = None
-    # Paid (live provider) runs may be started from the API only when this is true. The CLI is unaffected.
-    api_allow_live: bool = False
+    # Paid (live provider) runs may be started from the API/dashboard when this is true (the default) and an
+    # API key is configured. Set false to make paid runs CLI-only. The CLI is unaffected.
+    api_allow_live: bool = True
     # Browser origins allowed to call the API (CORS + CSRF Origin check). Loopback http origins only.
     api_dashboard_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 

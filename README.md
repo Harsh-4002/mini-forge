@@ -295,8 +295,10 @@ Human review queue · SOP library · Policy & audit trail · Evaluation & securi
 
   In a real Chrome test, an attacker page's multipart form and `no-cors` fetch were both refused, and no upload was
   stored.
-- **Paid runs are CLI-only by default:** the API refuses `provider=anthropic` unless `MINIFORGE_API_ALLOW_LIVE=true`,
-  and the dashboard greys the option out.
+- **Live runs from the dashboard:** enabled by default when `ANTHROPIC_API_KEY` is set in `.env`. Without a key
+  the option is greyed out with a hint. Set `MINIFORGE_API_ALLOW_LIVE=false` to make paid runs CLI-only; the API
+  then refuses `provider=anthropic`. Either way, the cross-site guard, request token, host check and per-letter
+  budget cap apply, so another web page cannot start a paid run.
 - **Verified on 2026-12-09 in real Chrome against the running servers (desktop width).** A walkthrough drove
   every screen with live API data:
   - a mock batch on `documents` (12 letters, 0 errors, $0);
@@ -324,7 +326,7 @@ backend/miniforge/
   eval/       evaluation · leak scan
   api/        FastAPI app · PHI response guard · data access
   audit.py · batch_state.py · catalog.py · config_loader.py · outbox.py · results.py · runtime.py · settings.py · hygiene.py
-backend/tests/   690 tests (PHI layers, token isolation, synthetic unseen letters, vault, policy, evidence generalisation,
+backend/tests/   693 tests (PHI layers, token isolation, synthetic unseen letters, vault, policy, evidence generalisation,
                  search retries, gateway, orchestrator, batch resilience, adversarial, API + CSRF, eval, repository hygiene)
 frontend/        Next.js 16 · TypeScript · Tailwind 4 · shadcn/ui · Recharts
 scripts/         check_sensitive.py (pre-commit PHI/secret scan) · verify_model.py

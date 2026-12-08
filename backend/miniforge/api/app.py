@@ -130,9 +130,12 @@ def create_app(settings: Settings | None = None, ner: NerEngine | None | object 
     # ------------------------------------------------------------------ routes
     @app.get("/api/health")
     def health() -> dict[str, Any]:
+        has_key = bool(settings.anthropic_api_key and settings.anthropic_api_key.get_secret_value())
+        unavailable = None if settings.api_allow_live and has_key else (
+            "disabled_on_server" if not settings.api_allow_live else "no_api_key")
         return {"status": "ok", "provider": settings.provider, "model": settings.model,
                 "ner": "loaded" if state.ner is not None else "unavailable", "time": _now(),
-                "live_runs_enabled": settings.api_allow_live}
+                "live_runs_enabled": unavailable is None, "live_runs_unavailable": unavailable}
 
     @app.get("/api/session", dependencies=guarded)
     def session() -> dict[str, Any]:
