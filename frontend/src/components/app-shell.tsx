@@ -5,7 +5,11 @@ import { usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
+  BookOpen,
   ClipboardCheck,
+  FlaskConical,
+  Gauge,
+  PlayCircle,
   FileText,
   LayoutDashboard,
   Moon,
@@ -19,9 +23,13 @@ import { useTheme } from "@/components/providers";
 
 const NAV = [
   { href: "/", label: "Operations overview", icon: LayoutDashboard },
+  { href: "/batches", label: "Batch processing", icon: PlayCircle },
   { href: "/documents", label: "Document results", icon: FileText },
   { href: "/review", label: "Human review queue", icon: ClipboardCheck },
+  { href: "/sops", label: "SOP library", icon: BookOpen },
   { href: "/policy", label: "Policy & audit trail", icon: ShieldHalf },
+  { href: "/evaluation", label: "Evaluation & security", icon: FlaskConical },
+  { href: "/usage", label: "Model usage & cost", icon: Gauge },
 ];
 
 function LeakScanChip() {

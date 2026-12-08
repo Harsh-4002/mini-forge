@@ -104,7 +104,7 @@ export function RankedBars({ data, format }: { data: Datum[]; format: (v: number
   return (
     <div style={{ height }} role="img" aria-label={sorted.map((d) => `${d.label}: ${format(d.value)}`).join("; ")}>
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={sorted} layout="vertical" margin={{ top: 0, right: 40, bottom: 0, left: 0 }} barCategoryGap={8}>
+        <BarChart data={sorted} layout="vertical" margin={{ top: 0, right: 84, bottom: 0, left: 0 }} barCategoryGap={8}>
           <CartesianGrid horizontal={false} strokeWidth={1} />
           <XAxis type="number" hide domain={[0, "dataMax"]} />
           <YAxis

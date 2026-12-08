@@ -14,6 +14,11 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 export default function DocumentsPage() {
   const batches = useQuery({ queryKey: ["batches"], queryFn: api.batches });
   const [batch, setBatch] = React.useState("latest");
+  // Deep link from Batch processing: /documents?batch=<id> (read once on mount, validated as a UUID).
+  React.useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("batch");
+    if (requested && /^[0-9a-f-]{36}$/.test(requested)) setBatch(requested);
+  }, []);
   const [filter, setFilter] = React.useState<"all" | "review" | "auto" | "denied">("all");
   const [selected, setSelected] = React.useState<string | null>(null);
   const docs = useQuery({ queryKey: ["documents", batch], queryFn: () => api.documents(batch) });

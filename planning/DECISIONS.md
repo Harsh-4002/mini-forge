@@ -335,3 +335,20 @@ tokenization and policy; consent revocation last (bonus tier). Deferred: Cedar, 
   the repo root (`/documents/`, `/config/`, `/data/`, ...) in both `.gitignore` and the sensitive-content scanner,
   with regression tests. Generated lockfiles skip the known-value check (pre-release version tags collide with
   the data pack's fictional name parts) but are still scanned for secrets and forbidden paths.
+
+### D26 — Remaining dashboard screens (Block 10b)
+- Batch processing: start a batch by approved root name (+ optional single safe sub-folder) and provider, with an
+  in-page two-step confirmation (no browser dialogs); live job status (fast polling only while a job runs);
+  single-letter upload returning the correlation ID; batch history with a deep link to its letters.
+- SOP library: every SOP with its status; non-approved SOPs are labelled "not indexed" with the reason and a
+  warning that actions citing them are rejected; the CARC → category → action → work-queue mapping is derived from
+  approved SOPs only.
+- Evaluation & security: accuracy tiles, a per-letter match matrix with mismatch explanations, the leak scan with
+  per-location scanned/detected counts, variant method, scanner self-test and the detection-not-proof disclaimer,
+  audit-chain status, policy denials and cost.
+- Model usage & cost: token/cost/latency tiles, budget-headroom meters for the most demanding letter against the
+  agents.yaml limits (meter form: one ratio per limit), per-letter cost and token ranked bars, cost per batch, and
+  the gateway's call metadata (never request/response content).
+- Verified by rendering: all 8 screens at desktop and 400px with 0px horizontal overflow and no console errors;
+  fixed a clipped bar-end label (wider label margin) and wrapped table cells; rendered-DOM scan of 56 views found
+  0 labelled PHI values.
