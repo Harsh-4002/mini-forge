@@ -1,7 +1,19 @@
 // Typed client for the local Mini-Forge API. Every number on screen comes from these calls;
 // the API never returns raw PHI (identifiers arrive as tokens such as [[CLAIM_NUMBER_1]]).
 
-export const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://127.0.0.1:8000";
+// The API listens on loopback port 8000. By default the dashboard calls it on the same host name the page was
+// opened with (localhost or 127.0.0.1): browsers treat those two as different sites, and the API refuses
+// cross-site state-changing requests, so mixing them would make uploads and batch runs fail with 403.
+// NEXT_PUBLIC_API_BASE, if set at build time, overrides this.
+const LOOPBACK_PAGE_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+export function apiBase(): string {
+  if (process.env.NEXT_PUBLIC_API_BASE) return process.env.NEXT_PUBLIC_API_BASE;
+  if (typeof window !== "undefined" && LOOPBACK_PAGE_HOSTS.has(window.location.hostname)) {
+    return `http://${window.location.hostname}:8000`;
+  }
+  return "http://127.0.0.1:8000";
+}
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string) {
@@ -14,7 +26,7 @@ export class ApiError extends Error {
 let sessionToken: Promise<{ header: string; csrf_token: string }> | null = null;
 
 function session() {
-  sessionToken ??= fetch(`${API_BASE}/api/session`, { cache: "no-store" }).then((r) => {
+  sessionToken ??= fetch(`${apiBase()}/api/session`, { cache: "no-store" }).then((r) => {
     if (!r.ok) throw new ApiError(r.status, "session_unavailable");
     return r.json();
   });
@@ -29,7 +41,7 @@ async function request<T>(path: string, init?: RequestInit, retried = false): Pr
     const s = await session();
     headers.set(s.header, s.csrf_token);
   }
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers, cache: "no-store" });
+  const res = await fetch(`${apiBase()}${path}`, { ...init, headers, cache: "no-store" });
   if (res.status === 403 && method !== "GET" && !retried) {
     const body = await res.clone().json().catch(() => null);
     if (body?.detail === "csrf_token_invalid") {

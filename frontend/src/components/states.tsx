@@ -1,5 +1,5 @@
 import { AlertTriangle, Inbox, PlugZap } from "lucide-react";
-import { ApiError, API_BASE } from "@/lib/api";
+import { ApiError, apiBase } from "@/lib/api";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export function LoadingBlock({ rows = 4 }: { rows?: number }) {
@@ -35,7 +35,7 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
         <p className="font-medium text-text">{offline ? "Mini-Forge API is not reachable" : "The API returned an error"}</p>
         <p className="mt-0.5 text-xs text-text-secondary">
           {offline
-            ? `Start it with: backend/.venv/bin/python serve_api.py (expected at ${API_BASE}). No placeholder data is shown.`
+            ? `Start it with: backend/.venv/bin/python serve_api.py (expected at ${apiBase()}). No placeholder data is shown.`
             : `${(error as ApiError).status} · ${(error as ApiError).code}`}
         </p>
       </div>

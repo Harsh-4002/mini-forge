@@ -124,7 +124,7 @@ Batches are durable and idempotent:
 
 ```bash
 backend/.venv/bin/python serve_api.py           # API on 127.0.0.1:8000 (loopback only)
-cd frontend && npm ci && npm run build && npm start   # dashboard on http://127.0.0.1:3000
+cd frontend && npm ci && npm run build && npm start   # dashboard on http://127.0.0.1:3000 (http://localhost:3000 also works)
 ```
 
 ---
