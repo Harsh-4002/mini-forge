@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     runtime_dir: Path = Path(".")
     vault_key: SecretStr | None = None
     ner: Literal["required", "off"] = "required"
+    # Thinking depth for the live model (output_config.effort); the gateway still enforces budgets.
+    effort: Literal["low", "medium", "high"] = "low"
     api_allowed_roots: str = "documents,uploads"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 

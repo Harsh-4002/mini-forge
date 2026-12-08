@@ -74,3 +74,38 @@ class SOPLibraryError(MiniForgeError):
 
 class DetokenizationError(MiniForgeError):
     """A release was refused (denied decision, ambiguous field, forbidden field). Never carries values."""
+
+
+class GatewayError(MiniForgeError):
+    """Base class for model gateway failures. Messages never contain prompt content."""
+
+
+class BudgetExceededError(GatewayError):
+    """A model call would exceed (or has exceeded) the agent's per-run limits."""
+
+    def __init__(self, reason: str):
+        self.reason = reason
+        super().__init__(f"budget exceeded: {reason}")
+
+
+class OutboundBlockedError(GatewayError):
+    """The outbound request guard found possible PHI; the request was not sent."""
+
+    def __init__(self, finding_types: list[str]):
+        self.finding_types = sorted(set(finding_types))
+        super().__init__(f"outbound request blocked (types: {', '.join(self.finding_types)})")
+
+
+class ProviderError(GatewayError):
+    """The model provider failed. `kind` is a fixed code; no response bodies are kept."""
+
+    def __init__(self, kind: str, retryable: bool, status_code: int | None = None, request_id: str | None = None):
+        self.kind = kind
+        self.retryable = retryable
+        self.status_code = status_code
+        self.request_id = request_id
+        super().__init__(f"provider error: {kind}" + (f" (status {status_code})" if status_code else ""))
+
+
+class UnknownModelPricingError(GatewayError):
+    """No verified pricing for the configured model: cost cannot be enforced, so calls are refused."""

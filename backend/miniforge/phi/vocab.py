@@ -13,5 +13,7 @@ DOMAIN_TERMS = frozenset(
     carc payer plan's questions number advice amount billed date service of the and for your our
     this that inpatient outpatient level coverage policy human review timely filing
     automated systems work queue note
+    invalid information missing general rules triage medical necessity necessary duplicate
+    terminated draft retro write off small balance write-offs records attach
     """.split()
 )

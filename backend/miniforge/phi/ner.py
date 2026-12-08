@@ -111,7 +111,9 @@ class NerEngine:
                 end = start + len(fragment)
                 if end <= start:
                     continue
-            if phi_type in (PHIType.PERSON, PHIType.LOCATION) and _only_domain_terms(fragment):
+            if phi_type in (PHIType.PERSON, PHIType.LOCATION) and (
+                _only_domain_terms(fragment) or re.fullmatch(r"SOP-\d{1,4}", fragment)
+            ):
                 continue
             if phi_type is PHIType.DATE and not _CALENDAR.search(fragment):
                 continue

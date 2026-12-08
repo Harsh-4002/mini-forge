@@ -197,3 +197,31 @@ tokenization and policy; consent revocation last (bonus tier). Deferred: Cedar, 
 - De-tokenization releases only an allowed decision's fields, from the current letter's vault entries;
   ambiguous fields (two different values of one type) are refused; `date_of_birth` is never released even if
   a policy file listed it (defence in depth, no tool needs it).
+
+### D19 — Model gateway (Block 4)
+- **Verification gate (2026-12-08):** from live docs — model ID `claude-haiku-5-5` (current; retirement not
+  before 2027-10-07); pricing ≤100K-token prompts: input $0.10, output $0.50, 5m cache write $0.125, 1h cache
+  write $0.20, cache read $0.01 per MTok (>100K prompts: $0.50 / $2.50 / $0.625 / $1.00 / $0.05); tool use with
+  `tool_choice: auto` adds 286 system-prompt tokens; adaptive thinking with `effort` (default `medium`; we use
+  `low`); no sampling parameters, no prefill; `refusal` stop reason; no server-side fallback for this model.
+  SDK pinned to `anthropic==2.14.0` (latest release ≥ 2 weeks old). **Availability on the user's key is not yet
+  verified** (no credentials configured): `scripts/verify_model.py` performs that check.
+- Manual Messages API loop; `tool_choice: auto` + strict schemas; thinking blocks passed back unchanged.
+- SDK retries off (`max_retries=0`); the gateway retries (max 2 attempts) only retryable errors, and every attempt
+  is re-guarded, budget-checked and counted as a step. Errors are mapped to fixed codes; provider messages and
+  bodies are never kept (they could repeat input).
+- Budget preflight before every attempt: steps; tokens = used + estimated input (provider token count, else
+  ceil(chars/3)) + reserved output (clamped; < 256 tokens of room ⇒ stop rather than truncate); cost at
+  worst-case input rate (1-hour cache write) + reserved output. Post-call reconciliation with actual usage
+  including cache fields; an overrun stops the run. Unknown model pricing ⇒ refuse to call.
+- Outbound guard on the complete request: every string vs every vault value (all letters); dynamic content
+  through the independent residual scanner. Trusted static content (system prompt, tool definitions,
+  approved-SOP blocks) is registered at start-up and pattern-vetted (start-up fails closed); exact matches skip
+  NER/cue checks (which only produced false positives on fixed SOP prose) but never skip vault matching. Words of
+  that trusted vocabulary are not used as name-part leak signals (the data pack's fictional names start with
+  "Test", which collides with "test results"). SOPs are returned to the model as exact registered text blocks.
+- Model responses are checked for known values; a hit withholds the response from the log, raises a security
+  signal and stops the run. The request log holds full tokenized requests (leak-scan target); the audit gets
+  metadata only.
+- Mock provider: deterministic, sees only what a model would see, reads the appeal threshold from the SOP text
+  it was given; every call it proposes still goes through the policy engine.

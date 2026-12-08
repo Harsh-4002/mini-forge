@@ -192,6 +192,18 @@ class SOPLibrary:
     def evidence(self, text: str):
         return self._retriever.evidence(text)
 
+    @staticmethod
+    def result_blocks(sop: SOP) -> list[dict[str, str]]:
+        """Deterministic text blocks for returning an SOP to the model. Exact strings, so the
+        outbound guard can recognise them as trusted static content (no JSON re-encoding)."""
+        header = (f"{sop.sop_id} (approved) | kind: {sop.kind.value if sop.kind else 'unknown'} | "
+                  f"category: {sop.category or 'none'} | action: {sop.action or 'none'}")
+        return [{"type": "text", "text": header}, {"type": "text", "text": sop.body}]
+
+    def trusted_texts(self) -> list[str]:
+        """Every exact string the SOP library can place into a model request."""
+        return [b["text"] for s in self.approved for b in self.result_blocks(s)]
+
     def actions_missing_from(self, work_queues: dict[str, str]) -> list[str]:
         """Approved SOP actions that have no work queue in policies.yaml (consistency check)."""
         return sorted({s.action for s in self.approved if s.action and s.action not in work_queues})

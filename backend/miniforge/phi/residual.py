@@ -73,7 +73,8 @@ def _normalise(value: str) -> str:
     return re.sub(r"[\s\-_./,'’#]", "", value.casefold())
 
 
-def _known_value_hits(text: str, values: Iterable[tuple[PHIType, str]]) -> int:
+def _known_value_hits(text: str, values: Iterable[tuple[PHIType, str]],
+                      ignore_parts: frozenset[str] = frozenset()) -> int:
     folded = text.casefold()
     norm_text = _normalise(text)
     hits = 0
@@ -83,7 +84,8 @@ def _known_value_hits(text: str, values: Iterable[tuple[PHIType, str]]) -> int:
             continue
         if phi_type in (PHIType.PATIENT_NAME, PHIType.PERSON):
             for part in re.findall(r"[A-Za-z][A-Za-z'’-]*[A-Za-z]", value):
-                if len(part) >= 3 and part.casefold() not in DOMAIN_TERMS and re.search(
+                if (len(part) >= 3 and part.casefold() not in DOMAIN_TERMS
+                        and part.casefold() not in ignore_parts) and re.search(
                     rf"(?<![A-Za-z]){re.escape(part)}(?![A-Za-z])", text, re.IGNORECASE
                 ):
                     hits += 1
@@ -96,12 +98,15 @@ def scan(
     *,
     known_values: Iterable[tuple[PHIType, str]] = (),
     ner: NerEngine | None,
+    ignore_name_parts: frozenset[str] = frozenset(),
 ) -> ResidualReport:
+    """`ignore_name_parts`: lower-cased words that are ordinary vocabulary of trusted content; a name
+    part equal to one of them is not used as a leak signal (full values are always checked)."""
     """Return residual findings. `ner=None` is itself a finding (fail closed)."""
     findings: Counter[str] = Counter()
     text = _TOKEN.sub(_PLACEHOLDER, tokenized)
 
-    if (n := _known_value_hits(text, known_values)):
+    if (n := _known_value_hits(text, known_values, ignore_name_parts)):
         findings["known_value"] += n
 
     for name, pattern in _CHECKS:
