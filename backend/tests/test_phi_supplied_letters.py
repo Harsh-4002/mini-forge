@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import leak_count
+from conftest import RedactedDict, RedactedList, load_labels, leak_count
 from miniforge.correlation import new_correlation_id
 from miniforge.phi.ingest import ingest_file
 from miniforge.phi.protector import ModelAccessDenied, Status
@@ -20,7 +20,7 @@ DOC_IDS = [f"DOC-{i:03d}" for i in range(1, 13)]
 
 @pytest.fixture
 def labels(datapack_dir: Path) -> dict:
-    return {l["document_id"]: l for l in json.loads((datapack_dir / "labels.json").read_text())["labels"]}
+    return RedactedDict({l["document_id"]: l for l in load_labels(datapack_dir)})
 
 
 def _protect(protector, datapack_dir: Path, doc_id: str):

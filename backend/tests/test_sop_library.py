@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from conftest import RedactedDict, RedactedList, load_labels
+
 from miniforge.config_loader import load_policy_config
 from miniforge.correlation import new_correlation_id
 from miniforge.errors import SOPLibraryError
@@ -164,7 +166,7 @@ def test_search_bounds_k_and_query_length(library: SOPLibrary) -> None:
 
 @pytest.fixture
 def labels(datapack_dir: Path) -> dict:
-    return {l["document_id"]: l for l in json.loads((datapack_dir / "labels.json").read_text())["labels"]}
+    return RedactedDict({l["document_id"]: l for l in load_labels(datapack_dir)})
 
 
 def test_evidence_matches_labels_on_readable_supplied_letters(library, protector, datapack_dir, labels) -> None:

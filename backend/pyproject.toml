@@ -28,4 +28,4 @@ include = ["miniforge*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra"
+addopts = "-ra --tb=short"

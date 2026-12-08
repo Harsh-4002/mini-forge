@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from conftest import RedactedDict, RedactedList, load_labels
+
 from miniforge.audit import AuditLogger, verify_chain
 from miniforge.catalog import AgentCatalogue
 from miniforge.config_loader import load_policy_config
@@ -438,7 +440,7 @@ def test_supplied_policy_scopes(policies) -> None:
 
 
 def test_expected_tool_sequences_allowed_on_supplied_letters(engine, library, protector, datapack_dir, vault) -> None:
-    labels = {l["document_id"]: l for l in json.loads((datapack_dir / "labels.json").read_text())["labels"]}
+    labels = RedactedDict({l["document_id"]: l for l in load_labels(datapack_dir)})
     for path in sorted((datapack_dir / "documents").glob("*.txt")):
         label = labels[path.stem]
         corr = new_correlation_id()

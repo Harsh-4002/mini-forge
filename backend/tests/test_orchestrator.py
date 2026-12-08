@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import leak_count
+from conftest import RedactedDict, RedactedList, load_labels, leak_count
 from miniforge.audit import verify_chain
 from miniforge.correlation import is_valid_id, new_batch_id
 from miniforge.errors import AgentNotApprovedError, ProviderError, VaultKeyError
@@ -50,8 +50,8 @@ def make_runtime(settings, ner):
 
 @pytest.fixture
 def labels(datapack_dir) -> dict:
-    by_hash = {}
-    labels = {l["document_id"]: l for l in json.loads((datapack_dir / "labels.json").read_text())["labels"]}
+    by_hash = RedactedDict()
+    labels = RedactedDict({l["document_id"]: l for l in load_labels(datapack_dir)})
     for path in (datapack_dir / "documents").glob("*.txt"):
         by_hash[hashlib.sha256(path.read_bytes()).hexdigest()] = labels[path.stem]
     return by_hash
@@ -114,14 +114,14 @@ def test_outbox_contains_only_policy_scoped_fields(mock_batch, labels) -> None:
 
 def test_date_of_birth_never_reaches_outbox(mock_batch, labels) -> None:
     rt, batch, _ = mock_batch
-    dobs = [l["phi"]["date_of_birth"] for l in labels.values()]
+    dobs = RedactedList(l["phi"]["date_of_birth"] for l in labels.values())
     text = "".join(p.read_text() for p in rt.settings.outbox_dir.glob("*.json"))
     assert leak_count(text, dobs) == 0
 
 
 def test_no_labelled_phi_in_model_requests_audit_or_results(mock_batch, labels) -> None:
     rt, _, results_path = mock_batch
-    values = [v for l in labels.values() for v in l["phi"].values()]
+    values = RedactedList(v for l in labels.values() for v in l["phi"].values())
     for path in (rt.settings.model_requests_log_path, rt.settings.audit_log_path, results_path):
         leaked = leak_count(path.read_text(), values)
         assert leaked == 0, f"{leaked} labelled PHI value(s) in {path.name}"

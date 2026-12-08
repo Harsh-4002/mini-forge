@@ -27,10 +27,29 @@ def datapack_dir() -> Path:
     return root
 
 
+class RedactedList(list):
+    """A list whose repr never shows its items (pytest prints fixture values in tracebacks)."""
+
+    def __repr__(self) -> str:
+        return f"<redacted list len={len(self)}>"
+
+
+class RedactedDict(dict):
+    """A dict whose repr never shows its contents."""
+
+    def __repr__(self) -> str:
+        return f"<redacted dict len={len(self)}>"
+
+
+def load_labels(datapack_dir: Path) -> RedactedList:
+    """labels.json as redacted containers, so labelled PHI can never appear in test failure output."""
+    raw = json.loads((datapack_dir / "labels.json").read_text(encoding="utf-8"))["labels"]
+    return RedactedList(RedactedDict({**label, "phi": RedactedDict(label["phi"])}) for label in raw)
+
+
 @pytest.fixture
-def labels_phi_values(datapack_dir: Path) -> list[str]:
-    labels = json.loads((datapack_dir / "labels.json").read_text(encoding="utf-8"))["labels"]
-    return [value for label in labels for value in label["phi"].values()]
+def labels_phi_values(datapack_dir: Path) -> RedactedList:
+    return RedactedList(value for label in load_labels(datapack_dir) for value in label["phi"].values())
 
 
 @pytest.fixture

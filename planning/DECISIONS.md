@@ -262,3 +262,22 @@ tokenization and policy; consent revocation last (bonus tier). Deferred: Cedar, 
 - Exit codes: 0 completed · 2 configuration/input refused (incl. missing vault key, invalid settings, data
   pack not found) · 3 agent not in catalogue (refusal audited) · 4 completed with letter errors · 1 unexpected.
 - Consent revocation stays in the bonus tier (`TokenVault.revoke` exists; its CLI comes after P0).
+
+### D22 — Evaluation and leak scan (Block 7)
+- `backend/.venv/bin/python evaluate.py [--batch latest|<id>] [--json PATH]`. Results are matched to labels by
+  the SHA-256 of each source letter (results never store filenames). labels.json is read only by evaluation and
+  tests, never by the runtime.
+- Metrics: category, action and human-review accuracy (brief), plus action-tool sequence (search_sop excluded,
+  C3) and CARC (parsed, else inferred from the category's SOP, C4); policy denials from results and from audited
+  deny decisions; tokens, total and max per-letter cost against the catalogue cap; audit hash-chain status;
+  per-letter outcome with an explanation for every mismatch (status, human-review reason, PHI reasons, denials).
+- Leak scan: every labelled value of every letter, searched in every logged model request (the brief's metric),
+  model responses, the batch's audit events and the results file; variants: exact, separator-normalised,
+  alternate date renderings, patient-name parts as whole words (template words "Test"/"Patient" excluded). One
+  detection per record + letter + field. Findings name location, record, letter and field — never the value.
+- Scanner self-test: the same scanner must find every labelled value in its own source letter; otherwise the
+  report says zero detections are not meaningful and the exit code is 2.
+- Exit codes: 1 if anything is detected anywhere, 2 if the evaluation cannot run or the self-test fails, else 0.
+  Accuracy shortfalls are reported but do not change the exit code.
+- Test hygiene: labels are loaded through redacted containers and pytest uses short tracebacks, so labelled PHI
+  can never be printed in test failure output.

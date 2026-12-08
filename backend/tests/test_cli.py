@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import REPO_ROOT, leak_count
+from conftest import RedactedDict, RedactedList, load_labels, REPO_ROOT, leak_count
 from miniforge.cli import EXIT_AGENT, EXIT_OK, EXIT_REFUSED, main
 from miniforge.errors import InputNotAllowedError
 from miniforge.paths import resolve_input_dir
@@ -28,8 +28,8 @@ def env(monkeypatch, tmp_path, datapack_dir, vault_key):
 
 @pytest.fixture
 def labelled_values(datapack_dir) -> list[str]:
-    labels = json.loads((datapack_dir / "labels.json").read_text())["labels"]
-    return [v for l in labels for v in l["phi"].values()]
+    labels = load_labels(datapack_dir)
+    return RedactedList(v for l in labels for v in l["phi"].values())
 
 
 def test_batch_runs_unattended(env, datapack_dir, capsys, labelled_values) -> None:
