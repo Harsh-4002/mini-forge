@@ -162,3 +162,30 @@ def test_live_runs_need_operator_opt_in(settings, ner) -> None:
             _nothing_happened(app, settings)
     finally:
         app.state.mf.vault.close()
+
+
+# --- configurable dashboard origin (loopback only) ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("value", ["http://evil.example:3000", "https://127.0.0.1:3000", "http://127.0.0.1",
+                                   "*", "", "http://localhost:3000,http://10.0.0.2:3000"])
+def test_dashboard_origins_must_be_loopback(tmp_path, value) -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        Settings(runtime_dir=tmp_path, api_dashboard_origins=value)
+
+
+def test_custom_dashboard_origin_is_enforced(settings, ner) -> None:
+    app = create_app(settings.model_copy(update={"api_dashboard_origins": "http://127.0.0.1:3101"}), ner=ner)
+    try:
+        with TestClient(app, base_url=LOCAL) as c:
+            token = c.get("/api/session").json()["csrf_token"]
+            ok = c.post("/api/batches", json={"root": "documents"},
+                        headers={CSRF_HEADER: token, "Origin": "http://127.0.0.1:3101"})
+            assert ok.status_code == 202
+            old = c.post("/api/batches", json={"root": "documents"},
+                         headers={CSRF_HEADER: token, "Origin": "http://127.0.0.1:3000"})
+            assert old.status_code == 403
+    finally:
+        app.state.mf.vault.close()

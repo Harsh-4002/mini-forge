@@ -50,7 +50,6 @@ from .phi_guard import PHIResponseGuard
 from .request_guard import CSRF_HEADER, RequestGuard, new_csrf_token
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-DASHBOARD_ORIGINS = ["http://localhost:3000", "http://127.0.0.1:3000"]
 _NOT_LOADED = object()
 
 
@@ -98,9 +97,9 @@ def create_app(settings: Settings | None = None, ner: NerEngine | None | object 
     app.add_middleware(PHIResponseGuard, vault=vault, audit=audit, batch_id_for_audit=state.service_id,
                        vocabulary=vocabulary)
     csrf_token = new_csrf_token()
-    app.add_middleware(RequestGuard, csrf_token=csrf_token, allowed_origins=DASHBOARD_ORIGINS, audit=audit,
+    app.add_middleware(RequestGuard, csrf_token=csrf_token, allowed_origins=settings.dashboard_origins, audit=audit,
                        correlation_id=state.service_id)
-    app.add_middleware(CORSMiddleware, allow_origins=DASHBOARD_ORIGINS, allow_methods=["GET", "POST"],
+    app.add_middleware(CORSMiddleware, allow_origins=settings.dashboard_origins, allow_methods=["GET", "POST"],
                        allow_headers=["Authorization", "Content-Type", CSRF_HEADER])
 
     def auth(request: Request) -> None:

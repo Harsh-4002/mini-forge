@@ -41,6 +41,21 @@ class Settings(BaseSettings):
     api_token: SecretStr | None = None
     # Paid (live provider) runs may be started from the API only when this is true. The CLI is unaffected.
     api_allow_live: bool = False
+    # Browser origins allowed to call the API (CORS + CSRF Origin check). Loopback http origins only.
+    api_dashboard_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+
+    @field_validator("api_dashboard_origins")
+    @classmethod
+    def _loopback_origins(cls, value: str) -> str:
+        origins = [o.strip() for o in value.split(",") if o.strip()]
+        pattern = re.compile(r"^http://(?:localhost|127\.0\.0\.1|\[::1\]):\d{1,5}$")
+        if not origins or not all(pattern.match(o) for o in origins):
+            raise ValueError("dashboard origins must be loopback http origins such as http://127.0.0.1:3000")
+        return ",".join(origins)
+
+    @property
+    def dashboard_origins(self) -> list[str]:
+        return self.api_dashboard_origins.split(",")
 
     # Not prefixed: the conventional Anthropic variable name.
     anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
