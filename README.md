@@ -56,7 +56,7 @@ Full results: [docs/EVALUATION_RESULTS.md](docs/EVALUATION_RESULTS.md). Design r
 
 ```bash
 # 1. Clone and enter the repository
-git clone <this-repo-url> mini-forge && cd mini-forge
+git clone https://github.com/Harsh-4002/mini-forge.git mini-forge && cd mini-forge
 
 # 2. Supply the data pack locally (creates documents/, sops/, config/, labels.json, README_DATA.md).
 #    These paths are git-ignored. Alternatively unzip elsewhere and set MINIFORGE_DATA_DIR in .env.
