@@ -2,8 +2,9 @@
 """Pre-commit hygiene check: forbidden paths, secrets and known PHI values in git content.
 
 Usage:
-    backend/.venv/bin/python scripts/check_sensitive.py [--mode staged|tracked] [--values-from labels.json]
+    backend/.venv/bin/python scripts/check_sensitive.py [--mode staged|tracked|history] [--values-from labels.json]
 
+`history` scans every blob reachable from any ref plus every commit message.
 Prints file paths and finding types only, never matched values. Exit code 1 on any finding.
 If --values-from is omitted and ./labels.json exists locally, it is used automatically.
 """
@@ -22,7 +23,7 @@ from miniforge.hygiene import KnownValues, scan_repository  # noqa: E402
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--mode", choices=["staged", "tracked"], default="staged")
+    parser.add_argument("--mode", choices=["staged", "tracked", "history"], default="staged")
     parser.add_argument("--values-from", type=Path, default=None)
     args = parser.parse_args()
 
