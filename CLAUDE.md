@@ -61,8 +61,8 @@ Take_Home_Project_Mini_Forge 1.docx   Take_Home_Project_Mini_Forge 1.docx.pdf   
 ## Before every commit
 1. `backend/.venv/bin/pytest -q` passes.
 2. Supplied files unchanged: `cmp` each zip entry against the extracted file.
-3. Staged-content scan: 0 labels.json PHI values, 0 secret patterns (`sk-ant-`, `BEGIN PRIVATE KEY`, `AKIA`);
-   no data pack, env, db, logs, outbox or results staged.
+3. `backend/.venv/bin/python scripts/check_sensitive.py` (staged mode) reports 0 findings: no labels.json
+   PHI values, no secret patterns, no data pack / env / db / logs / outbox / results paths staged.
 4. Descriptive commit message with the required attribution trailer.
 
 ## Engineering conventions

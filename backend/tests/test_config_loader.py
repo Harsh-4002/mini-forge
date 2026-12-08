@@ -147,7 +147,7 @@ def test_invalid_agent_and_tool_names_rejected(write_yaml) -> None:
         )
 
 
-def test_errors_do_not_echo_input_values(write_yaml) -> None:
+def test_errors_do_not_repeat_input_values(write_yaml) -> None:
     marker = "SECRET-MARKER-VALUE-998877"
     text = VALID_AGENTS.replace("max_steps: 4", f"max_steps: {marker}")
     with pytest.raises(ConfigError) as exc:

@@ -104,6 +104,10 @@ class Settings(BaseSettings):
         return self.runtime_dir / "data"
 
     @property
+    def vault_path(self) -> Path:
+        return self.state_dir / "vault.db"
+
+    @property
     def results_dir(self) -> Path:
         return self.runtime_dir / "results"
 

@@ -48,6 +48,49 @@ def write_yaml(tmp_path: Path):
     return _write
 
 
+@pytest.fixture(scope="session")
+def ner():
+    from miniforge.phi.ner import NerEngine
+
+    return NerEngine()
+
+
+@pytest.fixture
+def vault_key():
+    from cryptography.fernet import Fernet
+    from pydantic import SecretStr
+
+    return SecretStr(Fernet.generate_key().decode())
+
+
+@pytest.fixture
+def vault(tmp_path: Path, vault_key):
+    from miniforge.phi.vault import TokenVault
+
+    v = TokenVault(tmp_path / "state" / "vault.db", vault_key)
+    yield v
+    v.close()
+
+
+@pytest.fixture
+def protector(vault, ner):
+    from miniforge.phi.protector import PHIProtector
+
+    return PHIProtector(vault, ner)
+
+
+def leak_count(text: str, values) -> int:
+    """Number of values present in text (exact or case/separator-normalised).
+
+    Tests assert on this integer so a failure never prints the PHI values or the text.
+    """
+    import re
+
+    norm = lambda s: re.sub(r"[\s\-_./,'’#]", "", s.casefold())  # noqa: E731
+    folded, normed = text.casefold(), norm(text)
+    return sum(1 for v in values if v.casefold() in folded or (len(norm(v)) >= 4 and norm(v) in normed))
+
+
 @pytest.fixture(autouse=True)
 def _isolate_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Keep tests independent of a developer's real .env and MINIFORGE_* variables."""

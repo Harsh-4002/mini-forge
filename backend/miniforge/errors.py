@@ -30,3 +30,39 @@ class AuditPHIViolation(MiniForgeError):
 
 class AuditIntegrityError(MiniForgeError):
     """The existing audit log failed hash-chain verification."""
+
+
+class IngestError(MiniForgeError):
+    """A document could not be safely read. `reason` is a fixed code, never content."""
+
+    def __init__(self, reason: str):
+        self.reason = reason
+        super().__init__(f"document rejected at ingest: {reason}")
+
+
+class NerUnavailableError(MiniForgeError):
+    """The local NER engine could not be initialised. PHI protection fails closed."""
+
+
+class NerRuntimeError(MiniForgeError):
+    """The local NER engine raised during analysis. PHI protection fails closed."""
+
+
+class VaultError(MiniForgeError):
+    """Base class for token vault errors. Messages never contain token values."""
+
+
+class VaultKeyError(VaultError):
+    """The vault key is missing or malformed. No fallback key is ever generated."""
+
+
+class VaultDecryptionError(VaultError):
+    """A vault entry could not be decrypted or failed its integrity binding."""
+
+
+class TokenNotFoundError(VaultError):
+    """The token does not exist for this correlation ID (or was revoked)."""
+
+
+class TokenCollisionError(VaultError):
+    """A token was re-used for a different value within one correlation ID."""
