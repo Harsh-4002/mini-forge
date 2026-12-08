@@ -207,3 +207,39 @@ def test_pattern_guard_alone_catches_labelled_dates_and_ids(labels_phi_values: l
     guard = PatternGuard()
     non_name = [v for v in labels_phi_values if any(ch.isdigit() for ch in v)]
     assert non_name and all(guard.findings(v) for v in non_name)
+
+
+def test_interleaved_loggers_keep_one_valid_chain(audit_path: Path) -> None:
+    """Several loggers on one file (API + batch runtime, or CLI + API) must not fork the chain."""
+    first, second = AuditLogger(audit_path), AuditLogger(audit_path)
+    for i in range(10):
+        (first if i % 2 else second).log(E.MODEL_CALL, correlation_id=new_correlation_id(), data={"i": i})
+    result = verify_chain(audit_path)
+    assert result.ok and result.events == 10
+
+
+def test_threads_share_one_valid_chain(audit_path: Path) -> None:
+    import threading
+
+    loggers = [AuditLogger(audit_path) for _ in range(4)]
+
+    def work(logger: AuditLogger) -> None:
+        for _ in range(25):
+            logger.log(E.TOOL_REQUESTED, correlation_id=new_correlation_id(), data={"tool": "search_sop"})
+
+    threads = [threading.Thread(target=work, args=(lg,)) for lg in loggers]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    result = verify_chain(audit_path)
+    assert result.ok and result.events == 100
+
+
+def test_append_refused_after_tampering_with_last_record(audit_path: Path) -> None:
+    logger = AuditLogger(audit_path)
+    logger.log(E.BATCH_STARTED, correlation_id=new_batch_id())
+    with audit_path.open("a") as fh:
+        fh.write('{"forged": true}\n')
+    with pytest.raises(AuditIntegrityError):
+        logger.log(E.BATCH_COMPLETED, correlation_id=new_batch_id())

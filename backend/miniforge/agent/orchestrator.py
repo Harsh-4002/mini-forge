@@ -121,16 +121,29 @@ class Orchestrator:
             raw = exc
         return self._process(raw)
 
-    def process_bytes(self, data: bytes) -> DocumentResult:
+    def process_bytes(self, data: bytes, correlation_id: str | None = None) -> DocumentResult:
         try:
             raw: RawDocument | IngestError = ingest_bytes(data)
         except IngestError as exc:
             raw = exc
-        return self._process(raw)
+        return self._process(raw, correlation_id)
+
+    def run_single(self, data: bytes, correlation_id: str) -> tuple[BatchResult, Path]:
+        """One uploaded letter as its own batch (so it appears in results, audit and the dashboard)."""
+        rt = self.rt
+        batch = BatchResult(batch_id=rt.batch_id, agent=rt.agent_name, provider_model=rt.gateway.model,
+                            started_at=_now())
+        rt.audit.log(AuditEventType.BATCH_STARTED, correlation_id=rt.batch_id, batch_id=rt.batch_id,
+                     data={"agent": rt.agent_name, "model": rt.gateway.model, "documents": 1, "source": "upload"})
+        batch.documents.append(self.process_bytes(data, correlation_id))
+        batch.finished_at = _now()
+        rt.audit.log(AuditEventType.BATCH_COMPLETED, correlation_id=rt.batch_id, batch_id=rt.batch_id,
+                     data=batch.summary())
+        return batch, write_batch(rt.settings.results_dir, batch)
 
     # ------------------------------------------------------------------ one letter
-    def _process(self, raw: RawDocument | IngestError) -> DocumentResult:
-        rt, corr, started = self.rt, new_correlation_id(), _now()
+    def _process(self, raw: RawDocument | IngestError, correlation_id: str | None = None) -> DocumentResult:
+        rt, corr, started = self.rt, correlation_id or new_correlation_id(), _now()
         audit = rt.audit
         if isinstance(raw, IngestError):
             document_id = new_document_id()

@@ -310,33 +310,60 @@ class AuditLogger:
         if findings:
             raise AuditPHIViolation(findings)
 
+        # Validate the event shape before taking the file lock (prev_hash is filled in under the lock).
+        AuditEvent(ts="validation", event=event, correlation_id=correlation_id, batch_id=batch_id,
+                   document_id=document_id, step=step, data=payload, prev_hash=GENESIS_HASH)
+
         with self._lock:
-            draft = AuditEvent(
-                ts=datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
-                event=event,
-                correlation_id=correlation_id,
-                batch_id=batch_id,
-                document_id=document_id,
-                step=step,
-                data=payload,
-                prev_hash=self._last_hash,
-            )
-            record = draft.model_dump(mode="json")
-            record["hash"] = compute_hash(record)
-            line = canonical_json(record) + "\n"
-            self._append(line)
+            fd = os.open(self.path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o600)
+            try:
+                if fcntl is not None:
+                    fcntl.flock(fd, fcntl.LOCK_EX)
+                # The previous hash is read from the file itself under the exclusive lock, so several
+                # loggers (threads, API + batch runtimes, separate processes) can share one chain safely.
+                prev_hash = self._tail_hash(fd)
+                draft = AuditEvent(
+                    ts=datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+                    event=event,
+                    correlation_id=correlation_id,
+                    batch_id=batch_id,
+                    document_id=document_id,
+                    step=step,
+                    data=payload,
+                    prev_hash=prev_hash,
+                )
+                record = draft.model_dump(mode="json")
+                record["hash"] = compute_hash(record)
+                os.write(fd, (canonical_json(record) + "\n").encode("utf-8"))
+                os.fsync(fd)
+            finally:
+                if fcntl is not None:
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+                os.close(fd)
             self._last_hash = record["hash"]
             return AuditEvent.model_validate(record)
 
-    def _append(self, line: str) -> None:
-        flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT
-        fd = os.open(self.path, flags, 0o600)
+    @staticmethod
+    def _tail_hash(fd: int) -> str:
+        """Hash of the last record in the file (GENESIS for an empty file)."""
+        size = os.lseek(fd, 0, os.SEEK_END)
+        if size == 0:
+            return GENESIS_HASH
+        chunk, block = b"", 4096
+        pos = size
+        while pos > 0:
+            step = min(block, pos)
+            pos -= step
+            os.lseek(fd, pos, os.SEEK_SET)
+            chunk = os.read(fd, step) + chunk
+            lines = chunk.rstrip(b"\n").split(b"\n")
+            if len(lines) > 1 or pos == 0:
+                last = lines[-1]
+                break
         try:
-            if fcntl is not None:
-                fcntl.flock(fd, fcntl.LOCK_EX)
-            os.write(fd, line.encode("utf-8"))
-            os.fsync(fd)
-        finally:
-            if fcntl is not None:
-                fcntl.flock(fd, fcntl.LOCK_UN)
-            os.close(fd)
+            record = json.loads(last)
+            if record.get("hash") != compute_hash(record):
+                raise ValueError
+            return record["hash"]
+        except (ValueError, KeyError, TypeError):
+            raise AuditIntegrityError("audit log: last record is invalid; refusing to append") from None

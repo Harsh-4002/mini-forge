@@ -292,3 +292,20 @@ tokenization and policy; consent revocation last (bonus tier). Deferred: Cedar, 
   evaluation set (the interview uses an unseen letter).
 - C14 confirmed: Haiku 5.5 costs ~50x below the per-letter cap; budget enforcement remains a guard, not a
   constraint, for this workload.
+
+### D24 — Local API (Block 9)
+- `backend/.venv/bin/python serve_api.py` binds to 127.0.0.1 only; CORS limited to the local dashboard origin;
+  optional bearer token (`MINIFORGE_API_TOKEN`). FastAPI's built-in OpenTelemetry instrumentation is disabled
+  (tracing, metrics, logs, operation spans, auto-configured exporters) so nothing can be routed off-host.
+- Endpoints: health, overview, batches (list/start/get), documents (list/detail), review queue (+ acknowledge,
+  audited), SOPs, policies, audit (filters + chain status), evaluation, usage, letter upload.
+- No endpoint accepts a filesystem path. Batches name an approved root plus an optional single safe
+  sub-directory and go through the CLI's resolver; uploads are validated (size, UTF-8, binary) before anything is
+  stored, saved as `<correlation_id>.txt` (0600) — the client filename is never used — and processed as a
+  one-letter batch. One batch at a time (409 otherwise).
+- Responses are PHI-free by construction (results, audit, model-call metadata without content); outbox records
+  are re-tokenized (released value → its token, or `[REDACTED]` if the vault entry is gone). A response guard
+  checks every JSON body against all vault values and replaces a hit with a 500 + audited security signal;
+  system-generated timestamps are excluded from that check.
+- Audit integrity fix found while wiring the API: the logger now reads the previous hash from the file under
+  the exclusive lock on every write, so several loggers (API + batch runtimes, CLI + API) share one valid chain.

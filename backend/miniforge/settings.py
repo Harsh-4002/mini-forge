@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     api_allowed_roots: str = "documents,uploads"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
+    # Optional bearer token for the local API (unset = no auth; the API only binds to loopback).
+    api_token: SecretStr | None = None
+
     # Not prefixed: the conventional Anthropic variable name.
     anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
 
