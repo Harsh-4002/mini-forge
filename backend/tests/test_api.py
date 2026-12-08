@@ -19,10 +19,21 @@ def settings(tmp_path, datapack_dir, vault_key) -> Settings:
     return Settings(data_dir=datapack_dir, runtime_dir=tmp_path / "run", vault_key=vault_key, provider="mock")
 
 
+LOCAL = "http://127.0.0.1:8000"
+
+
+def dashboard_client(app) -> TestClient:
+    """A client behaving like the dashboard: loopback host, request token from /api/session."""
+    c = TestClient(app, base_url=LOCAL)
+    session = c.get("/api/session").json()
+    c.headers[session["header"]] = session["csrf_token"]
+    return c
+
+
 @pytest.fixture
 def client(settings, ner):
     app = create_app(settings, ner=ner)
-    with TestClient(app) as c:
+    with dashboard_client(app) as c:
         yield c
     app.state.mf.vault.close()
 
@@ -188,9 +199,18 @@ def test_one_batch_at_a_time(client) -> None:
         state.batch_lock.release()
 
 
-def test_live_provider_without_credentials_refused(client) -> None:
+def test_live_provider_disabled_by_default(client) -> None:
     response = client.post("/api/batches", json={"root": "documents", "provider": "anthropic"})
-    assert response.status_code == 400 and response.json()["detail"] == "anthropic_credentials_missing"
+    assert response.status_code == 403 and response.json()["detail"] == "live_runs_disabled"
+    assert client.get("/api/health").json()["live_runs_enabled"] is False
+
+
+def test_live_provider_without_credentials_refused(settings, ner) -> None:
+    app = create_app(settings.model_copy(update={"api_allow_live": True}), ner=ner)
+    with dashboard_client(app) as c:
+        response = c.post("/api/batches", json={"root": "documents", "provider": "anthropic"})
+        assert response.status_code == 400 and response.json()["detail"] == "anthropic_credentials_missing"
+    app.state.mf.vault.close()
 
 
 # --- PHI response guard and auth ------------------------------------------------------------------
@@ -223,7 +243,7 @@ def test_guard_ignores_system_timestamps(client, ran) -> None:
 
 def test_bearer_token_when_configured(settings, ner) -> None:
     app = create_app(settings.model_copy(update={"api_token": SecretStr("local-dev-token")}), ner=ner)
-    with TestClient(app) as c:
+    with TestClient(app, base_url=LOCAL) as c:
         assert c.get("/api/overview").status_code == 401
         assert c.get("/api/overview", headers={"Authorization": "Bearer wrong"}).status_code == 401
         assert c.get("/api/overview", headers={"Authorization": "Bearer local-dev-token"}).status_code == 200

@@ -36,6 +36,12 @@ function JobBadge({ status }: { status: string }) {
   );
 }
 
+/** Live (paid) runs can be started from the dashboard only when the server sets MINIFORGE_API_ALLOW_LIVE=true. */
+function useLiveEnabled(): boolean {
+  const health = useQuery({ queryKey: ["health"], queryFn: api.health });
+  return health.data?.live_runs_enabled === true;
+}
+
 function errorText(error: unknown): string {
   if (error instanceof ApiError) return `${error.status} · ${humanize(error.code)}`;
   return "The API is not reachable.";
@@ -47,6 +53,7 @@ function StartBatch({ roots }: { roots: string[] }) {
   const [subdir, setSubdir] = React.useState("");
   const [provider, setProvider] = React.useState<Provider>("mock");
   const [confirming, setConfirming] = React.useState(false);
+  const liveEnabled = useLiveEnabled();
   const validSubdir = subdir === "" || /^[A-Za-z0-9_-]{1,64}$/.test(subdir);
 
   const start = useMutation({
@@ -103,7 +110,9 @@ function StartBatch({ roots }: { roots: string[] }) {
               className="mt-1 h-9 w-full rounded-md border border-border bg-surface px-2 text-sm text-text"
             >
               <option value="mock">Mock (offline)</option>
-              <option value="anthropic">Claude Haiku 5.5 (live)</option>
+              <option value="anthropic" disabled={!liveEnabled}>
+                Claude Haiku 5.5 (live){liveEnabled ? "" : " · disabled on the server"}
+              </option>
             </select>
           </label>
         </div>
@@ -146,6 +155,7 @@ function UploadLetter({ onDone }: { onDone: (correlationId: string) => void }) {
   const client = useQueryClient();
   const [file, setFile] = React.useState<File | null>(null);
   const [provider, setProvider] = React.useState<Provider>("mock");
+  const liveEnabled = useLiveEnabled();
   const upload = useMutation({
     mutationFn: () => api.uploadLetter(file!, provider),
     onSuccess: () => {
@@ -183,7 +193,9 @@ function UploadLetter({ onDone }: { onDone: (correlationId: string) => void }) {
             className="h-9 rounded-md border border-border bg-surface px-2 text-sm text-text"
           >
             <option value="mock">Mock</option>
-            <option value="anthropic">Claude Haiku 5.5</option>
+            <option value="anthropic" disabled={!liveEnabled}>
+              Claude Haiku 5.5{liveEnabled ? "" : " (disabled)"}
+            </option>
           </select>
           <Button onClick={() => upload.mutate()} disabled={!file || upload.isPending}>
             {upload.isPending ? <Loader2 className="animate-spin" /> : <Upload />} Process letter

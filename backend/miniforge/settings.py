@@ -39,6 +39,8 @@ class Settings(BaseSettings):
 
     # Optional bearer token for the local API (unset = no auth; the API only binds to loopback).
     api_token: SecretStr | None = None
+    # Paid (live provider) runs may be started from the API only when this is true. The CLI is unaffected.
+    api_allow_live: bool = False
 
     # Not prefixed: the conventional Anthropic variable name.
     anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")

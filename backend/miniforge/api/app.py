@@ -8,7 +8,10 @@ Security properties:
 - No endpoint accepts a filesystem path. Batches choose an approved root by name (plus an optional single
   safe sub-directory) through the same resolver as the CLI; uploads are stored under generated names.
 - One batch at a time; uploads are validated (size, UTF-8, not binary) before anything is stored.
-- Optional bearer token (MINIFORGE_API_TOKEN); CORS limited to the local dashboard origin.
+- Cross-site protection (request_guard): loopback Host allowlist, Origin check and a per-process
+  request token on every state-changing call; CORS limited to the local dashboard origin. Optional
+  bearer token (MINIFORGE_API_TOKEN) on top.
+- Paid model runs cannot be started through the API unless MINIFORGE_API_ALLOW_LIVE=true.
 """
 
 from __future__ import annotations
@@ -44,6 +47,7 @@ from ..settings import Settings
 from ..sop.library import SOPLibrary
 from . import data
 from .phi_guard import PHIResponseGuard
+from .request_guard import CSRF_HEADER, RequestGuard, new_csrf_token
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DASHBOARD_ORIGINS = ["http://localhost:3000", "http://127.0.0.1:3000"]
@@ -93,8 +97,11 @@ def create_app(settings: Settings | None = None, ner: NerEngine | None | object 
     app.state.mf = state
     app.add_middleware(PHIResponseGuard, vault=vault, audit=audit, batch_id_for_audit=state.service_id,
                        vocabulary=vocabulary)
+    csrf_token = new_csrf_token()
+    app.add_middleware(RequestGuard, csrf_token=csrf_token, allowed_origins=DASHBOARD_ORIGINS, audit=audit,
+                       correlation_id=state.service_id)
     app.add_middleware(CORSMiddleware, allow_origins=DASHBOARD_ORIGINS, allow_methods=["GET", "POST"],
-                       allow_headers=["Authorization", "Content-Type"])
+                       allow_headers=["Authorization", "Content-Type", CSRF_HEADER])
 
     def auth(request: Request) -> None:
         token = settings.api_token.get_secret_value() if settings.api_token else ""
@@ -125,7 +132,22 @@ def create_app(settings: Settings | None = None, ner: NerEngine | None | object 
     @app.get("/api/health")
     def health() -> dict[str, Any]:
         return {"status": "ok", "provider": settings.provider, "model": settings.model,
-                "ner": "loaded" if state.ner is not None else "unavailable", "time": _now()}
+                "ner": "loaded" if state.ner is not None else "unavailable", "time": _now(),
+                "live_runs_enabled": settings.api_allow_live}
+
+    @app.get("/api/session", dependencies=guarded)
+    def session() -> dict[str, Any]:
+        """Request token for state-changing calls. CORS lets only the dashboard origin read this response."""
+        return {"csrf_token": csrf_token, "header": CSRF_HEADER}
+
+    def check_provider(provider: str | None) -> Settings:
+        run_settings = settings.model_copy(update={"provider": provider}) if provider else settings
+        if run_settings.provider == "anthropic":
+            if not settings.api_allow_live:
+                raise HTTPException(status_code=403, detail="live_runs_disabled")
+            if not (run_settings.anthropic_api_key and run_settings.anthropic_api_key.get_secret_value()):
+                raise HTTPException(status_code=400, detail="anthropic_credentials_missing")
+        return run_settings
 
     @app.get("/api/overview", dependencies=guarded)
     def overview() -> dict[str, Any]:
@@ -182,10 +204,7 @@ def create_app(settings: Settings | None = None, ner: NerEngine | None | object 
             input_dir = resolve_input_dir(target, settings)
         except InputNotAllowedError as exc:
             raise HTTPException(status_code=400, detail=f"input_not_allowed:{exc.reason}") from None
-        run_settings = settings.model_copy(update={"provider": body.provider}) if body.provider else settings
-        if run_settings.provider == "anthropic" and not (run_settings.anthropic_api_key
-                                                         and run_settings.anthropic_api_key.get_secret_value()):
-            raise HTTPException(status_code=400, detail="anthropic_credentials_missing")
+        run_settings = check_provider(body.provider)
         if not state.batch_lock.acquire(blocking=False):
             raise HTTPException(status_code=409, detail="batch_already_running")
         batch_id = new_batch_id()
@@ -358,10 +377,7 @@ def create_app(settings: Settings | None = None, ner: NerEngine | None | object 
             ingest_bytes(content)  # size, emptiness, binary, UTF-8 — before anything is stored
         except IngestError as exc:
             raise HTTPException(status_code=400, detail=f"letter_rejected:{exc.reason}") from None
-        run_settings = settings.model_copy(update={"provider": provider}) if provider else settings
-        if run_settings.provider == "anthropic" and not (run_settings.anthropic_api_key
-                                                         and run_settings.anthropic_api_key.get_secret_value()):
-            raise HTTPException(status_code=400, detail="anthropic_credentials_missing")
+        run_settings = check_provider(provider)
         if "uploads" not in approved_roots(settings):
             raise HTTPException(status_code=403, detail="uploads_root_not_allowed")
         if not state.batch_lock.acquire(blocking=False):

@@ -9,8 +9,34 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, { ...init, cache: "no-store" });
+// State-changing calls carry the API's per-process request token (CSRF protection). The token is read from
+// /api/session, which only this dashboard's origin can read; it is refreshed once if the API restarted.
+let sessionToken: Promise<{ header: string; csrf_token: string }> | null = null;
+
+function session() {
+  sessionToken ??= fetch(`${API_BASE}/api/session`, { cache: "no-store" }).then((r) => {
+    if (!r.ok) throw new ApiError(r.status, "session_unavailable");
+    return r.json();
+  });
+  sessionToken.catch(() => (sessionToken = null));
+  return sessionToken;
+}
+
+async function request<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
+  const method = (init?.method ?? "GET").toUpperCase();
+  const headers = new Headers(init?.headers);
+  if (method !== "GET" && method !== "HEAD") {
+    const s = await session();
+    headers.set(s.header, s.csrf_token);
+  }
+  const res = await fetch(`${API_BASE}${path}`, { ...init, headers, cache: "no-store" });
+  if (res.status === 403 && method !== "GET" && !retried) {
+    const body = await res.clone().json().catch(() => null);
+    if (body?.detail === "csrf_token_invalid") {
+      sessionToken = null; // API restarted: fetch a fresh token once
+      return request<T>(path, init, true);
+    }
+  }
   if (!res.ok) {
     let code = res.statusText;
     try {
@@ -71,6 +97,7 @@ export interface Health {
   model: string;
   ner: string;
   time: string;
+  live_runs_enabled: boolean;
 }
 
 export interface BatchSummary {
